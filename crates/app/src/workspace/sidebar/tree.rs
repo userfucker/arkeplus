@@ -894,8 +894,11 @@ impl Sidebar {
         }
     }
 
-    /// Network section: header (with map drive button), network drives, and recently opened shares.
-    /// Shares are not contacted until clicked. `rule`: something is drawn above the heading.
+    /// Network section. Simple (arkeplus, the default): the computers Windows finds, one
+    /// plain row each, like File Explorer's Network; the header's button switches to the
+    /// full list and back. Full: header (with map drive button), network drives, and
+    /// recently opened shares. Shares are not contacted until clicked. `rule`: something
+    /// is drawn above the heading.
     pub(super) fn render_network(
         &self,
         places: &[Place],
@@ -908,17 +911,23 @@ impl Sidebar {
         if rule {
             out.push(section_rule(section_id(SidebarSection::Network).0));
         }
+        let simple = SettingsStore::global(cx).read(cx).settings.network_simple;
+        let mut buttons = vec![network_mode_button(simple, cx).into_any_element()];
+        if simple {
+            buttons.push(network_refresh_button(cx).into_any_element());
+        } else {
+            buttons.push(map_drive_button(cx).into_any_element());
+        }
         out.push(
-            self.section_header(
-                SidebarSection::Network,
-                collapsed,
-                vec![map_drive_button(cx).into_any_element()],
-                cx,
-            )
-            .into_any_element(),
+            self.section_header(SidebarSection::Network, collapsed, buttons, cx)
+                .into_any_element(),
         );
         // Collapsed to its heading; adding a location stays one click away.
         if collapsed {
+            return;
+        }
+        if simple {
+            self.render_network_simple(current, out, cx);
             return;
         }
         let start = out.len();
@@ -997,6 +1006,108 @@ impl Sidebar {
             );
         }
         self.drop_in(SidebarSection::Network, out, start);
+    }
+
+    /// The simple Network list (arkeplus): one plain row per computer Windows finds,
+    /// opening its shares on click, as File Explorer's Network does. No expandable
+    /// trees, no saved places; the header's button switches back to the full list.
+    fn render_network_simple(
+        &self,
+        current: Option<&Path>,
+        out: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        self.ensure_net_computers(cx);
+        let computers = self.net_computers.borrow().clone();
+        match computers {
+            None => out.push(loading_row(theme::s_12())),
+            Some(list) if list.is_empty() => out.push(
+                div()
+                    .flex_none()
+                    .h(theme::h_row_side())
+                    .flex()
+                    .items_center()
+                    .pl(theme::s_12())
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_subtle())
+                    .child(t!("sidebar.network_none").to_string())
+                    .into_any_element(),
+            ),
+            Some(list) => {
+                for (name, path) in list {
+                    let here = current == Some(path.as_path());
+                    let open = path.clone();
+                    let tab_path = path.clone();
+                    out.push(
+                        div()
+                            .id(SharedString::from(format!("net-pc-{}", path.display())))
+                            .debug_selector(|| format!("sidebar {name}"))
+                            .a11y_lazy(gpui::Role::TreeItem, || name.clone())
+                            .when(here, |d| d.aria_selected(true))
+                            .h(theme::h_row_side())
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(theme::s_8())
+                            .pl(theme::s_12())
+                            .pr(theme::s_8())
+                            .rounded(theme::r_8())
+                            .cursor_pointer()
+                            .when(here, |d| d.bg(theme::selection()))
+                            .when(!here, |d| d.hover(|s| s.bg(theme::wash())))
+                            .child(crate::assets::place_visual(
+                                &path,
+                                Icon::NetDrive,
+                                theme::icon(),
+                                theme::text_muted(),
+                            ))
+                            .child(div().flex_1().min_w_0().truncate().child(name.clone()))
+                            .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
+                                cx.emit(SidebarEvent::Open {
+                                    path: open.clone(),
+                                    modifiers: e.modifiers(),
+                                });
+                            }))
+                            .on_mouse_down(
+                                MouseButton::Middle,
+                                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                                    cx.emit(SidebarEvent::OpenMiddle {
+                                        path: tab_path.clone(),
+                                        modifiers: e.modifiers,
+                                    });
+                                }),
+                            )
+                            .into_any_element(),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Starts looking for network computers once, off the UI thread; the list is kept
+    /// until the header's refresh button asks again.
+    fn ensure_net_computers(&self, cx: &mut Context<Self>) {
+        if self.net_loading.get() || self.net_computers.borrow().is_some() {
+            return;
+        }
+        let Some(view) = self.props.view.clone() else {
+            return;
+        };
+        let shell = Arc::clone(&view.read(cx).services.shell);
+        self.net_loading.set(true);
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("net-computers", move || {
+            let _ = tx.send(shell.network_computers());
+        });
+        cx.spawn(async move |this, cx| {
+            let found = rx.recv_async().await.unwrap_or_default();
+            let _ = this.update(cx, |this, cx| {
+                *this.net_computers.borrow_mut() = Some(found);
+                this.net_loading.set(false);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn render_device(
@@ -1241,6 +1352,45 @@ pub(in crate::workspace) fn place_default_name(
 }
 
 /// Button next to the Network header: opens Arke's "Add network location" dialog.
+
+/// The Network header's switch between the simple computer list and the full list
+/// (arkeplus); the choice is kept in the settings.
+fn network_mode_button(simple: bool, cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
+    let tip = if simple {
+        t!("sidebar.network_full")
+    } else {
+        t!("sidebar.network_simple")
+    };
+    IconButton::new("network-mode", Icon::ViewList, tip.clone().into_owned())
+        .size(IconButtonSize::Compact)
+        .icon_color(theme::text_subtle())
+        .into_div()
+        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.network_simple = !simple, cx);
+            });
+        }))
+        .tooltip_below(tip)
+}
+
+/// The simple Network list's refresh: forget the computers found and look again.
+fn network_refresh_button(cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
+    IconButton::new(
+        "network-refresh",
+        Icon::Refresh,
+        t!("sidebar.network_refresh").into_owned(),
+    )
+    .size(IconButtonSize::Compact)
+    .icon_color(theme::text_subtle())
+    .into_div()
+    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+        *this.net_computers.borrow_mut() = None;
+        this.net_loading.set(false);
+        cx.notify();
+    }))
+    .tooltip_below(t!("sidebar.network_refresh"))
+}
+
 fn map_drive_button(cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
     IconButton::new(
         "map-network-drive",

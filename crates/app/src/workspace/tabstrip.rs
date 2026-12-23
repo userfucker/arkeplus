@@ -138,6 +138,51 @@ pub(super) fn close_room() -> Pixels {
     theme::s_20() + theme::s_4()
 }
 
+/// A Clover-style trapezoid filling its element (arkeplus): slanted sides, wider at the
+/// bottom, the bottom edge left open so the active tab joins the bar under the strip.
+/// Painted behind the tab's icon and title; the element itself keeps the rectangular
+/// hit area, so clicks in the slanted corners still land on the tab.
+pub(super) fn trapezoid(fill: gpui::Rgba, edge: gpui::Rgba) -> AnyElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            let slant = theme::scaled_px(12.).min(bounds.size.width / 3.);
+            let (x, y) = (bounds.origin.x, bounds.origin.y);
+            let (w, h) = (bounds.size.width, bounds.size.height);
+            let corners = [
+                point(x, y + h),
+                point(x + slant, y),
+                point(x + w - slant, y),
+                point(x + w, y + h),
+            ];
+            let mut shape = gpui::PathBuilder::fill();
+            shape.move_to(corners[0]);
+            for corner in &corners[1..] {
+                shape.line_to(*corner);
+            }
+            shape.close();
+            if let Ok(shape) = shape.build() {
+                window.paint_path(shape, fill);
+            }
+            // The outline up the left side, across the top and down the right; no bottom
+            // line, so the tab merges with what is under the strip.
+            let mut outline = gpui::PathBuilder::stroke(px(1.));
+            outline.move_to(corners[0]);
+            for corner in &corners[1..] {
+                outline.line_to(*corner);
+            }
+            if let Ok(outline) = outline.build() {
+                window.paint_path(outline, edge);
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}
+
 /// The strip's own state, apart from the sidebar's: tabs on top don't draw the sidebar's tab list.
 #[derive(Default)]
 pub(super) struct Strip {

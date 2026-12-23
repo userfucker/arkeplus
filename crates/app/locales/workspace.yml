@@ -182,6 +182,86 @@ sidebar.add_location:
   it: Aggiungi posizione di rete…
   pl: Dodaj lokalizację sieciową…
   uk: Додати мережеве розташування…
+sidebar.network_simple:
+  en: Simple network list (like File Explorer)
+  zh-TW: 簡單網路清單（像檔案總管）
+  zh-CN: 简单网络列表（像资源管理器）
+  de: Einfache Netzwerkliste (wie der Explorer)
+  es: Lista de red simple (como el Explorador)
+  pt-BR: Lista de rede simples (como o Explorador)
+  ja: シンプルなネットワーク一覧（エクスプローラー風）
+  ru: "Простой список сети (как в проводнике)"
+  fr: Liste réseau simple (comme l'Explorateur)
+  ko: 간단한 네트워크 목록(파일 탐색기처럼)
+  th: รายการเครือข่ายแบบง่าย (เหมือน File Explorer)
+  vi: Danh sách mạng đơn giản (như File Explorer)
+  it: Elenco di rete semplice (come Esplora file)
+  pl: Prosta lista sieci (jak Eksplorator plików)
+  uk: Простий список мережі (як у Провіднику)
+sidebar.network_full:
+  en: Full network list (mapped drives and saved places)
+  zh-TW: 完整網路清單（對應磁碟機和已儲存位置）
+  zh-CN: 完整网络列表（映射驱动器和已保存位置）
+  de: Vollständige Netzwerkliste (Laufwerke und gespeicherte Orte)
+  es: Lista de red completa (unidades y lugares guardados)
+  pt-BR: Lista de rede completa (unidades e locais salvos)
+  ja: 完全なネットワーク一覧（ドライブと保存済み場所）
+  ru: "Полный список сети (диски и сохранённые места)"
+  fr: Liste réseau complète (lecteurs et emplacements enregistrés)
+  ko: 전체 네트워크 목록(드라이브와 저장된 위치)
+  th: รายการเครือข่ายแบบเต็ม (ไดรฟ์และตำแหน่งที่บันทึก)
+  vi: Danh sách mạng đầy đủ (ổ đĩa và vị trí đã lưu)
+  it: Elenco di rete completo (unità e posizioni salvate)
+  pl: Pełna lista sieci (dyski i zapisane miejsca)
+  uk: Повний список мережі (диски та збережені місця)
+sidebar.network_searching:
+  en: Looking for computers…
+  zh-TW: 正在尋找電腦…
+  zh-CN: 正在查找网络计算机…
+  de: Computer werden gesucht…
+  es: Buscando equipos…
+  pt-BR: Procurando computadores…
+  ja: コンピューターを探しています…
+  ru: "Поиск компьютеров…"
+  fr: Recherche d'ordinateurs…
+  ko: 컴퓨터를 찾는 중…
+  th: กำลังค้นหาคอมพิวเตอร์…
+  vi: Đang tìm máy tính…
+  it: Ricerca di computer…
+  pl: Szukanie komputerów…
+  uk: Пошук комп'ютерів…
+sidebar.network_none:
+  en: No computers found
+  zh-TW: 找不到網路電腦
+  zh-CN: 未找到网络计算机
+  de: Keine Computer gefunden
+  es: No se encontraron equipos
+  pt-BR: Nenhum computador encontrado
+  ja: コンピューターが見つかりません
+  ru: "Компьютеры не найдены"
+  fr: Aucun ordinateur trouvé
+  ko: 컴퓨터를 찾을 수 없습니다
+  th: ไม่พบคอมพิวเตอร์
+  vi: Không tìm thấy máy tính
+  it: Nessun computer trovato
+  pl: Nie znaleziono komputerów
+  uk: Комп'ютерів не знайдено
+sidebar.network_refresh:
+  en: Look again
+  zh-TW: 重新尋找
+  zh-CN: 重新查找
+  de: Erneut suchen
+  es: Buscar de nuevo
+  pt-BR: Procurar novamente
+  ja: もう一度探す
+  ru: "Найти снова"
+  fr: Rechercher à nouveau
+  ko: 다시 찾기
+  th: ค้นหาอีกครั้ง
+  vi: Tìm lại
+  it: Cerca di nuovo
+  pl: Szukaj ponownie
+  uk: Шукати знову
 # ─── Ctrl+T
 palette.placeholder:
   en: Type a folder or path, or > for commands

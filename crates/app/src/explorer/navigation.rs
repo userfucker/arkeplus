@@ -297,6 +297,7 @@ impl Explorer {
             self.error = None;
             self.failed = None;
             self.blank_disc = None;
+            self.no_disc = None;
             self.error_action = None;
             self.notice.text = None;
             self.renaming = None;
@@ -337,9 +338,11 @@ impl Explorer {
     }
 
     /// Opening a drive's root: asks, off the UI thread, whether it is an optical drive with a blank
-    /// disc. Listing one takes many seconds and finds nothing, so the list shows a note for it as
-    /// soon as the answer is in (#470). Other folders cost nothing, and other drives a thread
-    /// that returns after one drive-type query; the listing itself never waits for it.
+    /// disc, or with no disc at all (arkeplus). Listing a blank disc takes many seconds and finds
+    /// nothing, so the list shows a note for it as soon as the answer is in (#470); an empty drive
+    /// can't be listed at all, and that is not an error either. Other folders cost nothing, and
+    /// other drives a thread that returns after one drive-type query; the listing itself never
+    /// waits for it.
     fn probe_disc(&mut self, path: &Path, cx: &mut Context<Self>) {
         if path.parent().is_some() || arke_core::site::off_disk(path) {
             return;
@@ -358,12 +361,64 @@ impl Explorer {
                 let here = target.or_else(|| this.current_path()) == Some(root.as_path());
                 let blank = here && media == crate::shell::DiscMedia::Blank;
                 if this.blank_disc.is_some() != blank {
-                    this.blank_disc = blank.then_some(root);
+                    this.blank_disc = blank.then_some(root.clone());
+                    cx.notify();
+                }
+                if media == crate::shell::DiscMedia::NoDisc {
+                    // No disc is a normal state, not a failure (arkeplus): land on the quiet
+                    // no-disc page whether the listing is still pending or already failed
+                    // and left its error behind.
+                    let failed_here = this.failed.as_ref().is_some_and(|f| f.path == root)
+                        || this
+                            .error
+                            .as_ref()
+                            .is_some_and(|e| e.contains(&super::short_path(&root)));
+                    if here || failed_here {
+                        this.land_on_no_disc(&root, cx);
+                    }
+                } else if this.no_disc.as_deref() == Some(root.as_path()) {
+                    this.no_disc = None;
                     cx.notify();
                 }
             });
         })
         .detach();
+    }
+
+    /// The drive at `root` holds no disc (arkeplus): show it as a quiet empty page, with no
+    /// error banner or toast, however the listing of it ended. The history takes the step as
+    /// for any folder opened, so Back returns where the drive was opened from.
+    pub(crate) fn land_on_no_disc(&mut self, root: &Path, cx: &mut Context<Self>) {
+        if self.no_disc.as_deref() == Some(root) && self.model.is_none() {
+            self.error = None;
+            self.failed = None;
+            self.error_action = None;
+            cx.notify();
+            return;
+        }
+        let from = self.here();
+        let to = Location::Folder(root.to_path_buf());
+        let stepped = from.as_ref().is_some_and(|from| *from != to);
+        self.history.commit(NavKind::New, from, &to);
+        self.page = None;
+        self.model = None;
+        self.selection = Selection::default();
+        self.cursor = None;
+        self.tree_clear();
+        self.filter.result = None;
+        self.error = None;
+        self.failed = None;
+        self.error_action = None;
+        self.blank_disc = None;
+        self.no_disc = Some(root.to_path_buf());
+        self.show_loading = false;
+        self.loading_task = None;
+        cx.emit(ExplorerEvent::Navigated {
+            path: root.to_path_buf(),
+            stepped,
+            kind: NavKind::New,
+        });
+        cx.notify();
     }
 
     /// Open the blank disc's drive in File Explorer, which burns through its own staging area. The

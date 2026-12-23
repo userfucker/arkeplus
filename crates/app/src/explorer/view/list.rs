@@ -1298,6 +1298,15 @@ impl Explorer {
         )
     }
 
+    /// An optical drive with no disc in it (arkeplus): a quiet note, no error.
+    fn no_disc_page() -> AnyElement {
+        Self::empty_state(
+            kind_icon(FileKind::Folder, theme::icon_empty()),
+            t!("list.no_disc").into_owned(),
+            Some(t!("list.no_disc_hint").into_owned()),
+        )
+    }
+
     /// Location that failed to open: say where and why, with retry, go up and edit path.
     fn render_failed(
         &self,
@@ -1729,6 +1738,7 @@ impl Explorer {
         } else {
             let view_len = self.view().map(|v| v.len());
             let body = match &self.model {
+                _ if self.no_disc.is_some() && view_len.unwrap_or(0) == 0 => Self::no_disc_page(),
                 _ if self.blank_disc.is_some() && view_len.unwrap_or(0) == 0 => {
                     Self::blank_disc_page(cx)
                 }

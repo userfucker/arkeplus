@@ -1429,6 +1429,38 @@ pub fn here_line() -> Rgba {
     }
 }
 
+/// The Clover-style tab strip on top (arkeplus): a deep blue bar, pale blue trapezoid tabs,
+/// the active one the paper's color so it joins the bar under it. Fixed blues in both themes,
+/// as Clover's are; the active tab follows the paper so it still merges in the dark theme.
+pub fn tab_strip() -> Rgba {
+    hex(if is_dark() { 0x0a4d85 } else { 0x0f6cbd })
+}
+
+/// An inactive trapezoid tab on [`tab_strip`].
+pub fn tab_inactive() -> Rgba {
+    hex(if is_dark() { 0x7fb2dd } else { 0xb9d9f4 })
+}
+
+/// The trapezoid "+" button after the tabs, a step lighter than the strip.
+pub fn tab_new() -> Rgba {
+    hex(if is_dark() { 0x2f83d2 } else { 0x3d8fd6 })
+}
+
+/// The edge drawn around a trapezoid tab.
+pub fn tab_edge() -> Rgba {
+    hex(if is_dark() { 0x063a66 } else { 0x0b5cad })
+}
+
+/// Ink on [`tab_strip`] itself (the strip's buttons, the window buttons in the title bar).
+pub fn on_tab_strip() -> Rgba {
+    hex(0xeaf4fd)
+}
+
+/// Ink on an inactive trapezoid tab.
+pub fn on_tab_inactive() -> Rgba {
+    hex(0x173a5c)
+}
+
 /// Paper (list, preview): a translucent layer over the material under Mica (like WinUI's Layer), solid surface otherwise.
 pub fn paper() -> Rgba {
     if white_paper() {

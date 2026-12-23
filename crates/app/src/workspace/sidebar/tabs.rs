@@ -302,7 +302,12 @@ pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div>
         tip.clone(),
     )
     .size(IconButtonSize::Compact)
-    .icon_color(theme::text_subtle())
+    .icon_color(if horizontal {
+        // On the blue strip (arkeplus).
+        theme::on_tab_strip()
+    } else {
+        theme::text_subtle()
+    })
     .into_div()
     // Apart from the Workspaces button beside it (two overlapping windows, which reads as a
     // split view): a click a little off it moved the tabs instead of opening the workspaces.
@@ -532,7 +537,8 @@ impl Sidebar {
         // Sidebar tabs follow the density like the other sidebar rows (#438); the top strip's
         // tabs fill its bar and keep their height.
         let row_h = if horizontal {
-            theme::h_row()
+            // Taller than a list row: the trapezoid sits on the strip's bottom edge.
+            theme::scaled_px(36.)
         } else {
             theme::h_row_side()
         };
@@ -545,8 +551,9 @@ impl Sidebar {
             .group(group.clone())
             .h(if split {
                 row_h + theme::s_8()
-            } else if tab.pinned {
+            } else if tab.pinned && !horizontal {
                 // Pinned tabs are a tighter group at the top (compact rows are already as tight).
+                // On the strip they keep the other tabs' height, as in a browser.
                 theme::h_row_tight().min(row_h)
             } else {
                 row_h
@@ -556,26 +563,49 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .gap(theme::s_4())
-            .pl(if split { theme::s_4() } else { theme::s_8() })
+            .pl(if horizontal && !split {
+                // Clear of the trapezoid's slanted left side.
+                theme::s_16()
+            } else if split {
+                theme::s_4()
+            } else {
+                theme::s_8()
+            })
             .pr(if close_shown {
                 theme::s_6() + super::super::tabstrip::close_room()
             } else {
                 theme::s_6()
             })
-            .rounded(theme::r_8())
+            .when(!horizontal, |d| d.rounded(theme::r_8()))
             .cursor_pointer()
             // Slides from the old position after a reorder (the offset is relative).
             .relative()
             // The active tab shares the paper surface with the list.
-            .when(active, |d| {
+            .when(active && horizontal, |d| {
+                // Clover style (arkeplus): a paper trapezoid on the blue strip, joined to
+                // the bar under it. No travelling highlight; the active tab is white at once.
+                d.child(super::super::tabstrip::trapezoid(
+                    theme::paper(),
+                    theme::tab_edge(),
+                ))
+                .text_color(theme::text())
+            })
+            .when(active && !horizontal, |d| {
                 // Drawn by the tab once its highlight has travelled here (#605).
                 let glide = &self.tabs_glide;
                 d.when(!glide.moving(), |d| d.child(here_layer()))
                     .child(glide.mark(here_look()))
                     .text_color(theme::text())
             })
+            .when(!active && horizontal, |d| {
+                d.child(super::super::tabstrip::trapezoid(
+                    theme::tab_inactive(),
+                    theme::tab_edge(),
+                ))
+                .text_color(theme::on_tab_inactive())
+            })
             // Asked for again in the background (middle click): fades out from the accent color.
-            .when_some(tab.flash, |d, serial| {
+            .when_some(tab.flash.filter(|_| !horizontal), |d, serial| {
                 d.child(
                     div()
                         .absolute()
@@ -588,7 +618,7 @@ impl Sidebar {
                         ),
                 )
             })
-            .when(!active, |d| {
+            .when(!active && !horizontal, |d| {
                 d.text_color(theme::text_muted())
                     .hover(|s| s.bg(theme::wash()).text_color(theme::text()))
             })

@@ -160,7 +160,9 @@ pub(crate) use ops::{
 };
 #[cfg(test)]
 pub(crate) use ops::{changes_share_list, typing_problem};
-pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signal, view_segment};
+pub(crate) use view::buttons::{
+    caption_buttons, caption_buttons_on_strip, ghost_button, ghost_button_signal, view_segment,
+};
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
@@ -1270,6 +1272,9 @@ pub(crate) struct Explorer {
     /// The optical drive being opened (or open) holds a blank disc: the list shows a note instead
     /// of waiting to list nothing (#470).
     pub(crate) blank_disc: Option<PathBuf>,
+    /// The optical drive being opened (or open) holds no disc at all (arkeplus): a normal
+    /// empty state, shown as a quiet note with no error, as File Explorer treats it.
+    pub(crate) no_disc: Option<PathBuf>,
     /// Scrollbar drag state.
     pub(crate) scrollbar_drag: crate::scrollbar::ScrollbarDrag,
     /// The same for the sideways scrollbar under Details columns wider than the pane.
@@ -1644,6 +1649,7 @@ impl Explorer {
             error: None,
             failed: None,
             blank_disc: None,
+            no_disc: None,
             scrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             hscrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             ring: std::rc::Rc::default(),

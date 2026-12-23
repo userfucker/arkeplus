@@ -5239,8 +5239,8 @@ fn new_tabs_go_to_the_end_and_tabs_from_content_follow_their_opener(cx: &mut Tes
     assert_eq!(active(&ws, cx), 1);
 }
 
-/// "Double-click closes a tab" (#471) is off at first: a double click on a tab only shows it, as
-/// before. On, it closes the tab, but never a pinned one.
+/// A double click on a tab closes it (arkeplus: always, as in Clover, whatever the
+/// setting holds), but never a pinned one.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_double_click_closes_a_tab_when_set_to(cx: &mut TestAppContext) {
@@ -5273,11 +5273,8 @@ fn a_double_click_closes_a_tab_when_set_to(cx: &mut TestAppContext) {
         }
         cx.run_until_parked();
     };
-    double_click(cx, "tab-title-1");
-    assert_eq!(tab_count(&ws, cx), 3, "off: the tab is only shown");
-    assert_eq!(active(&ws, cx), 1);
-
-    change(cx, |s| s.double_click_closes_tab = true);
+    // arkeplus: a double click always closes, whatever the setting holds.
+    change(cx, |s| s.double_click_closes_tab = false);
     double_click(cx, "tab-title-1");
     ws.update(cx, |ws, cx| {
         assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")], vec![p(r"C:\c")]]);

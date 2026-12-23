@@ -1888,6 +1888,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = root;
         DiscMedia::NotOptical
     }
+    /// The computers on the network, as the system's own Network folder lists them
+    /// (arkeplus simple network list): `(name, \\name)` pairs. Discovery can take a
+    /// while; background thread. None found is an empty list, not an error.
+    fn network_computers(&self) -> Vec<(String, PathBuf)> {
+        Vec::new()
+    }
     /// Windows' Format dialog for the drive at `root`, owned by `owner`. Background thread (the
     /// dialog is modal).
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {

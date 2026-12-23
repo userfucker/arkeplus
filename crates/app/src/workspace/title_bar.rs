@@ -22,6 +22,7 @@ use rust_i18n::t;
 
 use super::sidebar::SidebarAction;
 use super::{OpenPalette, Workspace, drag_area, tabstrip};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
@@ -199,6 +200,8 @@ impl Workspace {
             .flex_none()
             .items_center()
             .h(theme::h_bar())
+            // Clover style (arkeplus): the whole title row is the deep blue tab bar.
+            .bg(theme::tab_strip())
             .child(tabstrip::measure_width(&cells.row))
             .children(Self::title_bands(caption_w, cx))
             // Dropping a tab on the row past the tabs moves it to the end, as on the strip.
@@ -207,7 +210,7 @@ impl Workspace {
             .when(theme::sidebar_gone(), |d| d.child(Self::window_lead(cx)))
             .child(drag_area("title-start", cx).flex_none().w(theme::s_8()).h_full())
             .when(fold.workspaces, |d| {
-                d.child(Self::workspaces_button(cx.entity().downgrade()))
+                d.child(Self::workspaces_button(cx.entity().downgrade(), true))
                     .child(drag_area("title-ws-end", cx).flex_none().w(theme::s_4()).h_full())
             })
             .child(self.render_tab_strip(true, window, cx))
@@ -232,7 +235,7 @@ impl Workspace {
                     // Back to the sidebar, as at the end of the strip's own row.
                     .child(super::sidebar::tab_layout_button(true))
                     .children(ops)
-                    .child(crate::explorer::caption_buttons(window))
+                    .child(crate::explorer::caption_buttons_on_strip(window))
                     .child(
                         drag_area("title-end", cx)
                             .debug_selector(|| "title-end".to_owned())
@@ -306,8 +309,26 @@ impl Workspace {
 
     /// "+" right after the last tab: a new tab, as Ctrl+T.
     fn title_new_tab(cx: &mut Context<Self>) -> AnyElement {
-        crate::components::IconButton::new("strip-new-tab", Icon::Plus, t!("sidebar.new_tab"))
-            .into_div()
+        div()
+            .id("strip-new-tab")
+            .debug_selector(|| "strip-new-tab".to_owned())
+            .a11y_button(t!("sidebar.new_tab"))
+            .relative()
+            .w(theme::scaled_px(38.))
+            .h(theme::scaled_px(26.))
+            .ml(theme::s_8())
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .child(tabstrip::trapezoid(theme::tab_new(), theme::tab_edge()))
+            .child(
+                gpui::svg()
+                    .path(Icon::Plus.path())
+                    .size(theme::icon())
+                    .text_color(theme::on_tab_strip()),
+            )
             .when_some(crate::commands::key_now("go_to_folder", cx), |d, key| {
                 d.aria_keyshortcuts(key)
             })
@@ -322,6 +343,7 @@ impl Workspace {
     pub(super) fn all_tabs_list(fold: tabstrip::TitleFold, cx: &mut Context<Self>) -> AnyElement {
         crate::components::IconButton::new("all-tabs", Icon::ChevronRight, t!("tabs.all"))
             .turn(std::f32::consts::FRAC_PI_2)
+            .icon_color(theme::on_tab_strip())
             .into_div()
             .tooltip_below(t!("tabs.all").into_owned())
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {

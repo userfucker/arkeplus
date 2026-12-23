@@ -541,6 +541,13 @@ impl Explorer {
         kind: FailKind,
         cx: &mut Context<Self>,
     ) {
+        // An optical drive with no disc can't be listed, and that is not an error
+        // (arkeplus): the quiet no-disc page, no banner, no going back.
+        if self.no_disc.as_deref() == Some(path.as_path()) {
+            let _ = self.pending.take();
+            self.land_on_no_disc(&path, cx);
+            return;
+        }
         self.refresh_failed();
         let failed_nav = self.pending.take();
         let restore = failed_nav

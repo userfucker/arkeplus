@@ -3139,6 +3139,38 @@ list.blank_disc_hint:
   it: Arke non può ancora masterizzare dischi.
   pl: Arke nie potrafi jeszcze nagrywać płyt.
   uk: Arke поки що не вміє записувати диски.
+list.no_disc:
+  en: No disc in this drive
+  zh-TW: 這台光碟機裡沒有光碟
+  zh-CN: 这台光驱里没有光盘
+  de: Keine Disc in diesem Laufwerk
+  es: No hay disco en esta unidad
+  pt-BR: Nenhum disco nesta unidade
+  ja: このドライブにディスクがありません
+  ru: "В этом приводе нет диска"
+  fr: Aucun disque dans ce lecteur
+  ko: 이 드라이브에 디스크가 없습니다
+  th: ไม่มีแผ่นในไดรฟ์นี้
+  vi: Không có đĩa trong ổ này
+  it: Nessun disco in questa unità
+  pl: Brak płyty w tym napędzie
+  uk: У цьому приводі немає диска
+list.no_disc_hint:
+  en: Insert a disc and it will open here.
+  zh-TW: 放入光碟後會在這裡開啟。
+  zh-CN: 放入光盘后会在这里打开。
+  de: Legen Sie eine Disc ein, sie öffnet sich hier.
+  es: Inserte un disco y se abrirá aquí.
+  pt-BR: Insira um disco e ele abrirá aqui.
+  ja: ディスクを入れるとここに開きます。
+  ru: "Вставьте диск, и он откроется здесь."
+  fr: Insérez un disque, il s'ouvrira ici.
+  ko: 디스크를 넣으면 여기에 열립니다.
+  th: ใส่แผ่นแล้วจะเปิดที่นี่
+  vi: Cho đĩa vào, nó sẽ mở ở đây.
+  it: Inserisci un disco e si aprirà qui.
+  pl: Włóż płytę, a otworzy się tutaj.
+  uk: Вставте диск, і він відкриється тут.
 list.burn_in_explorer:
   en: Burn with File Explorer
   zh-TW: 用檔案總管燒錄

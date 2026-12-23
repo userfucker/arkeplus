@@ -960,6 +960,11 @@ fn fault_of(space: windows::core::Result<Option<(u64, u64)>>) -> Option<crate::s
     {
         return Some(DriveFault::Unformatted);
     }
+    // No disc in an optical drive (or no card in a reader) is a normal empty state,
+    // not a broken drive (arkeplus): no fault page, no error.
+    if no_disk(e.code()) {
+        return None;
+    }
     Some(DriveFault::Unreadable(e.message()))
 }
 
@@ -2251,6 +2256,11 @@ impl Shell for WinShell {
     fn disc_media(&self, root: &Path) -> crate::shell::DiscMedia {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::optical::media(root)
+    }
+
+    fn network_computers(&self) -> Vec<(String, PathBuf)> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::net::network_computers()
     }
 
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {

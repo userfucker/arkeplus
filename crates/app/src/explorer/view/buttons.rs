@@ -138,12 +138,17 @@ fn ghost_button_inked(
 /// Windows 11 snap layouts menu; elsewhere `chrome::ChromeExt::caption_area` handles them. Maximized, they also take the screen edge above them and Close the corner
 /// (`caption.rs`).
 pub(crate) fn caption_buttons(window: &Window) -> impl IntoElement {
-    caption_group(window).pl(theme::s_8())
+    caption_group(window, false).pl(theme::s_8())
+}
+
+/// [`caption_buttons`] on the blue tab bar (arkeplus, tabs in the title bar): light icons.
+pub(crate) fn caption_buttons_on_strip(window: &Window) -> impl IntoElement {
+    caption_group(window, true).pl(theme::s_8())
 }
 
 /// [`caption_buttons`] without the space before them (the title row makes that space a drag
 /// area).
-pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
+pub(in crate::explorer) fn caption_group(window: &Window, on_strip: bool) -> gpui::Div {
     let maximized = window.is_maximized();
     let gap = theme::s_2();
     let button = |id: &'static str, icon: Icon, area: WindowControlArea, close: bool| {
@@ -174,7 +179,15 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
             .justify_center()
             .rounded(theme::r_8())
             .caption_area(area)
-            .when(!close, |d| d.hover(|s| s.bg(theme::wash_strong())))
+            .when(!close, |d| {
+                d.hover(|s| {
+                    s.bg(if on_strip {
+                        theme::tab_new()
+                    } else {
+                        theme::wash_strong()
+                    })
+                })
+            })
             .when(close, |d| d.hover(|s| s.bg(theme::danger())))
             .child(crate::caption::edge_hit(area, close, gap))
             .child(
@@ -183,6 +196,8 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
                     .size(theme::icon())
                     .text_color(if close && crate::caption::close_edge_hovered() {
                         theme::on_signal()
+                    } else if on_strip {
+                        theme::on_tab_strip()
                     } else {
                         theme::text_muted()
                     })

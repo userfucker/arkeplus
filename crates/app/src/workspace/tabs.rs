@@ -211,9 +211,10 @@ impl Workspace {
             .is_some_and(|g| g.0.read(cx).settings.one_tab_per_folder)
     }
 
-    fn double_click_closes_tab(cx: &App) -> bool {
-        cx.try_global::<crate::settings::GlobalSettings>()
-            .is_some_and(|g| g.0.read(cx).settings.double_click_closes_tab)
+    fn double_click_closes_tab(_cx: &App) -> bool {
+        // arkeplus: always, as in Clover. A settings file written by Arke itself may
+        // hold `false` for this; it must not switch the gesture off here.
+        true
     }
 
     /// A click on tab `ix` (on side `pane` of a split tab): it comes to the front. The second

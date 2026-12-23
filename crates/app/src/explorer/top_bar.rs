@@ -499,7 +499,7 @@ impl Explorer {
                 .debug_selector(|| "caption-lead".to_owned())
                 .w(theme::s_8()),
         )
-        .child(super::view::buttons::caption_group(window))
+        .child(super::view::buttons::caption_group(window, false))
         .child(Self::title_drag("title-end", cx).w(theme::s_8()))
         .into_any_element()
     }

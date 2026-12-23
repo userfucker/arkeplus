@@ -545,9 +545,10 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The active tab's highlight travels to the new one when it changes (#605).
+        // On the strip the active tab is a white trapezoid at once (arkeplus); the
+        // sidebar's travelling highlight rests while the tabs are up here.
         let active = self.tabs.get(self.active).map(|t| t.id);
-        self.sidebar.read(cx).tabs_glide.target(active.as_ref());
+        self.sidebar.read(cx).tabs_glide.rest(active.as_ref());
         let tabs: Vec<AnyElement> = (0..self.tabs.len())
             .map(|ix| {
                 // Pinned tabs are as wide as their title needs and don't shrink, like a
@@ -615,7 +616,9 @@ impl Workspace {
             // Tabs closed with the mouse keep their widths until the pointer leaves (#488).
             .children(self.strip_leave_watch(cx))
             .flex()
-            .items_center()
+            // Clover style (arkeplus): the deep blue bar, trapezoids on its bottom edge.
+            .bg(theme::tab_strip())
+            .items_end()
             .gap(theme::s_4());
         let strip = if in_title {
             // Its tabs' own widths, or what the title row leaves them when that is less, giving
@@ -648,8 +651,8 @@ impl Workspace {
                     .id("tab-strip-tabs")
                     .debug_selector(|| "tab-strip-tabs".to_owned())
                     .flex()
-                    .items_center()
-                    .gap(theme::s_4())
+                    .items_end()
+                    .gap(px(0.))
                     .min_w_0()
                     // In the title bar, with the strip's width set: what the strip has left.
                     .when(strip_w.is_some(), gpui::Styled::flex_1)
@@ -703,19 +706,21 @@ impl Workspace {
                 .when_some(crate::commands::key_now("go_to_folder", cx), |d, key| {
                     d.aria_keyshortcuts(key)
                 })
-                .size(theme::h_ctl())
+                .relative()
+                .w(theme::scaled_px(38.))
+                .h(theme::scaled_px(26.))
+                .ml(theme::s_8())
                 .flex()
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .rounded(theme::r_8())
                 .cursor_pointer()
-                .hover(|s| s.bg(theme::wash_strong()))
+                .child(tabstrip::trapezoid(theme::tab_new(), theme::tab_edge()))
                 .child(
                     gpui::svg()
                         .path(crate::assets::Icon::Plus.path())
                         .size(theme::icon())
-                        .text_color(theme::text_muted()),
+                        .text_color(theme::on_tab_strip()),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.open_palette(&OpenPalette, window, cx);
@@ -734,7 +739,7 @@ impl Workspace {
                 .max_w(crate::theme::scaled_px(160.))
                 .into_any_element()
         }));
-        end.push(Self::workspaces_button(cx.entity().downgrade()).into_any_element());
+        end.push(Self::workspaces_button(cx.entity().downgrade(), true).into_any_element());
         end.push(sidebar::tab_layout_button(true).into_any_element());
         // After the tabs, so it reads their layout of this frame.
         end.push(self.strip_watch(edges));

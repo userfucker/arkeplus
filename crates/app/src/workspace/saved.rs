@@ -572,14 +572,21 @@ impl Workspace {
     }
 
     /// Tabs header and tab strip button that opens the Workspaces panel of window `ws`.
-    pub(super) fn workspaces_button(ws: gpui::WeakEntity<Self>) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn workspaces_button(
+        ws: gpui::WeakEntity<Self>,
+        on_strip: bool,
+    ) -> gpui::Stateful<gpui::Div> {
         crate::components::IconButton::new(
             "open-workspaces",
             Icon::Workspaces,
             t!("workspaces.title").into_owned(),
         )
         .size(crate::components::IconButtonSize::Compact)
-        .icon_color(theme::text_subtle())
+        .icon_color(if on_strip {
+            theme::on_tab_strip()
+        } else {
+            theme::text_subtle()
+        })
         .into_div()
         .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             let _ = ws.update(cx, |this, cx| this.open_workspaces(window, cx));

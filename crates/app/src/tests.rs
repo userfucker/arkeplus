@@ -587,6 +587,8 @@ struct FakeShell {
     native_properties: Mutex<Vec<Vec<PathBuf>>>,
     /// Drives holding a blank disc.
     blank_discs: Mutex<Vec<PathBuf>>,
+    /// Optical drives holding no disc at all (arkeplus).
+    empty_drives: Mutex<Vec<PathBuf>>,
     /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked
     /// and unlocks it.
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
@@ -1920,6 +1922,7 @@ impl Shell for FakeShell {
 
     fn is_optical(&self, root: &Path) -> bool {
         self.blank_discs.lock().iter().any(|d| d == root)
+            || self.empty_drives.lock().iter().any(|d| d == root)
     }
 
     fn is_drive_locked(&self, root: &Path) -> bool {
@@ -1999,6 +2002,8 @@ impl Shell for FakeShell {
         assert!(!arke_core::fs::is_ui_thread());
         if self.blank_discs.lock().iter().any(|d| d == root) {
             crate::shell::DiscMedia::Blank
+        } else if self.empty_drives.lock().iter().any(|d| d == root) {
+            crate::shell::DiscMedia::NoDisc
         } else {
             crate::shell::DiscMedia::NotOptical
         }

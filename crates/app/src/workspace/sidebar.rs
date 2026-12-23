@@ -544,6 +544,11 @@ pub(crate) struct Sidebar {
     pub(super) sections_flip: std::rc::Rc<crate::motion::Flip<(crate::layout::Item, usize)>>,
     /// Whether [`Self::sections_flip`] notes where the rows are (the editor is open).
     pub(super) sections_flip_on: std::cell::Cell<bool>,
+    /// The computers Windows found on the network (arkeplus simple network list), once
+    /// looked for; `None` until the Network section is first opened in simple mode.
+    pub(super) net_computers: std::rc::Rc<std::cell::RefCell<Option<Vec<(String, PathBuf)>>>>,
+    /// A look for network computers is running.
+    pub(super) net_loading: std::cell::Cell<bool>,
 }
 
 impl Sidebar {
@@ -602,6 +607,8 @@ impl Sidebar {
             tabs_glide: crate::motion::Glide::default(),
             sections_flip: std::rc::Rc::default(),
             sections_flip_on: std::cell::Cell::new(false),
+            net_computers: std::rc::Rc::default(),
+            net_loading: std::cell::Cell::new(false),
         }
     }
 

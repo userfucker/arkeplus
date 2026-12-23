@@ -58,3 +58,37 @@ fn a_blank_disc_shows_a_note_and_burns_in_file_explorer(cx: &mut TestAppContext)
         assert_eq!(names(v), ["b.txt"]);
     });
 }
+
+/// An optical drive with no disc (arkeplus) opens as a quiet empty page: no error, no
+/// failed page, and going elsewhere clears it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn an_empty_optical_drive_shows_no_error(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    shell.empty_drives.lock().push(PathBuf::from(DISC));
+    let fs = FakeFs::new();
+    fs.insert_dir(Path::new(HOME), vec![file("a.txt", 1)]);
+    fs.insert_dir(Path::new(OTHER), vec![file("b.txt", 1)]);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), HOME);
+    wait_until(cx, &view, "load", loaded(HOME));
+
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(DISC), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the empty drive is shown quietly", |v| {
+        v.no_disc.as_deref() == Some(Path::new(DISC))
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        assert!(v.error.is_none(), "no error banner or toast");
+        assert!(v.failed.is_none(), "no failed page");
+        assert!(v.error_action.is_none());
+    });
+
+    open_drive(cx, &view, OTHER);
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        assert!(v.no_disc.is_none());
+        assert_eq!(names(v), ["b.txt"]);
+    });
+}

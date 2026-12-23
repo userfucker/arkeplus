@@ -218,9 +218,10 @@ fn downgrade_material(value: &mut serde_json::Value) {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TabLayout {
     /// Tabs in the sidebar (Arc).
-    #[default]
     Vertical,
-    /// Tabs on top (browsers, Windows 11 Explorer).
+    /// Tabs on top (browsers, Windows 11 Explorer). arkeplus default: Clover-style
+    /// trapezoid tabs on the blue bar.
+    #[default]
     Horizontal,
 }
 
@@ -242,9 +243,10 @@ pub(crate) enum NavPlace {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TabStripPlace {
     /// A row of its own under the title bar.
-    #[default]
     OwnRow,
     /// In the title bar; the search moves into the active pane's path box.
+    /// arkeplus default, as in Clover.
+    #[default]
     TitleBar,
 }
 
@@ -1071,6 +1073,11 @@ pub(crate) struct Settings {
     pub(crate) sidebar_collapsed: bool,
     /// The collapsed sidebar opens over the content while the pointer rests on it (#122).
     pub(crate) sidebar_peek: bool,
+    /// The sidebar's Network section as a simple list of the computers Windows finds,
+    /// like File Explorer's Network (arkeplus), instead of mapped drives, recent shares
+    /// and saved SFTP/WebDAV locations in expandable trees. The section header's button
+    /// switches between the two.
+    pub(crate) network_simple: bool,
     /// This PC's tree opens down to the current folder and scrolls to it (#241); off, the tree
     /// only opens where the user opens it (#299). Off for new installs, as in File Explorer
     /// (#416); a settings file that stores a value keeps it.
@@ -1378,7 +1385,7 @@ impl Default for Settings {
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
-            double_click_closes_tab: false,
+            double_click_closes_tab: true,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
             density: Density::default(),
@@ -1413,6 +1420,7 @@ impl Default for Settings {
             dark_shade: DarkShade::default(),
             sidebar_collapsed: false,
             sidebar_peek: false,
+            network_simple: true,
             sidebar_follow: false,
             collapsed_sections: Vec::new(),
             hidden_sections: Vec::new(),

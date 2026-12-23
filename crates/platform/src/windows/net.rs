@@ -855,3 +855,98 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(2));
     }
 }
+
+/// The computers Windows itself finds on the network, as File Explorer's Network folder
+/// lists them (arkeplus simple network list): `(name, \\name)` pairs, sorted by name.
+/// Enumerates the shell's Network folder, so discovery is whatever Windows does
+/// (Function Discovery), not a scan of Arke's own. Can take a while; background thread.
+/// Nothing found, or the folder can't be read: an empty list, never an error to show.
+pub fn network_computers() -> Vec<(String, PathBuf)> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::Common::{ITEMIDLIST, STRRET};
+    use windows::Win32::UI::Shell::{
+        FOLDERID_NetworkFolder, IEnumIDList, IShellFolder, SHCONTF_FOLDERS, SHGDN_FORPARSING,
+        SHGDN_NORMAL, SHGetDesktopFolder, SHGetKnownFolderIDList, StrRetToStrW,
+    };
+    use windows::core::PWSTR;
+
+    let Ok(_com) = crate::windows::fileops::Com::init() else {
+        return Vec::new();
+    };
+    // SAFETY: plain call; the ID list it returns is freed below.
+    let Ok(folder_id) = (unsafe { SHGetKnownFolderIDList(&FOLDERID_NetworkFolder, 0, None) })
+    else {
+        return Vec::new();
+    };
+    let mut found: Vec<(String, PathBuf)> = Vec::new();
+    let walked = (|| {
+        // SAFETY: plain COM calls on this thread, where COM is initialized; folder_id is valid.
+        let desktop = unsafe { SHGetDesktopFolder() }.ok()?;
+        // SAFETY: as above.
+        let folder: IShellFolder = unsafe { desktop.BindToObject(folder_id, None) }.ok()?;
+        let mut list: Option<IEnumIDList> = None;
+        // SAFETY: list is a valid out pointer.
+        if unsafe {
+            folder.EnumObjects(
+                HWND::default(),
+                SHCONTF_FOLDERS.0.cast_unsigned(),
+                &raw mut list,
+            )
+        }
+        .is_err()
+        {
+            return None;
+        }
+        let list = list?;
+        loop {
+            let mut child = [std::ptr::null_mut::<ITEMIDLIST>()];
+            let mut got = 0u32;
+            // SAFETY: one slot to fill and a count, both ours; the child ID is freed below.
+            if unsafe { list.Next(&mut child, Some(&raw mut got)) }.is_err() || got == 0 {
+                break;
+            }
+            let read_name = |flags| -> Option<String> {
+                let mut name = STRRET::default();
+                let mut text = PWSTR::null();
+                // SAFETY: child[0] is a valid child ID of folder; the out pointers are ours.
+                let named = unsafe { folder.GetDisplayNameOf(child[0], flags, &raw mut name) }
+                    .is_ok()
+                    // SAFETY: as above; StrRetToStrW frees the STRRET's own string.
+                    && unsafe {
+                        StrRetToStrW(&raw mut name, Some(child[0].cast_const()), &raw mut text)
+                    }
+                    .is_ok();
+                let parsed = named
+                    // SAFETY: a NUL-terminated string the call allocated.
+                    .then(|| unsafe { text.to_string() }.ok())
+                    .flatten();
+                if named {
+                    // SAFETY: allocated with CoTaskMemAlloc for this caller; not used after.
+                    unsafe { CoTaskMemFree(Some(text.0.cast_const().cast())) };
+                }
+                parsed
+            };
+            // Only computers: their parsing name is the UNC root. Printers, media devices
+            // and the like parse to shell paths and are left out, as a file list wants.
+            if let Some(parsing) = read_name(SHGDN_FORPARSING)
+                && let Some(host) = parsing.strip_prefix(r"\\")
+                && !host.is_empty()
+                && !host.contains('\\')
+            {
+                let shown = read_name(SHGDN_NORMAL)
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or_else(|| host.to_owned());
+                found.push((shown, PathBuf::from(parsing)));
+            }
+            // SAFETY: the child ID list is ours to free.
+            unsafe { CoTaskMemFree(Some(child[0].cast_const().cast())) };
+        }
+        Some(())
+    })();
+    let _ = walked;
+    // SAFETY: folder_id came from SHGetKnownFolderIDList and is ours to free.
+    unsafe { CoTaskMemFree(Some(folder_id.cast_const().cast())) };
+    found.sort_by_cached_key(|(name, _)| name.to_lowercase());
+    found.dedup_by(|a, b| a.1 == b.1);
+    found
+}
