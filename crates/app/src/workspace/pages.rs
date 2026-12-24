@@ -233,6 +233,20 @@ impl Workspace {
         true
     }
 
+    /// The This PC heading was clicked (arkeplus): the active pane shows every drive as a
+    /// card, like File Explorer's This PC, as a step in its history so Back returns. The
+    /// places are read again first, so a drive that came or went since shows right.
+    pub(super) fn open_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_pages_here();
+        self.reload_all_places(cx);
+        let view = self.active_view().clone();
+        if view.update(cx, |e, cx| e.open_this_pc(cx)) {
+            self.note_navigation(view.entity_id(), cx);
+        }
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+
     /// History stepped to `page` in `view`: shows it over the tab. Every tab has its own Home
     /// page; only one Recycle Bin page exists, so one open in another tab moves here.
     pub(super) fn show_history_page(
@@ -257,6 +271,10 @@ impl Workspace {
             arke_core::NavPage::RecycleBin => {
                 self.pages.recycle = None;
                 self.show_recycle(false, window, cx);
+            }
+            // The pane draws the drives page itself (arkeplus); nothing covers the tab.
+            arke_core::NavPage::ThisPc => {
+                self.focus_active(window, cx);
             }
         }
         cx.notify();
@@ -302,6 +320,8 @@ impl Workspace {
                     self.pages.homes.iter().any(|p| p.owner.view == id)
                 }
                 Some(arke_core::NavPage::RecycleBin) => recycle == Some(id),
+                // Drawn by the pane itself, so it is always covered (arkeplus).
+                Some(arke_core::NavPage::ThisPc) => true,
             };
             if covered {
                 continue;

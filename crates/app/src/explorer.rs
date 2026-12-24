@@ -1275,6 +1275,9 @@ pub(crate) struct Explorer {
     /// The optical drive being opened (or open) holds no disc at all (arkeplus): a normal
     /// empty state, shown as a quiet note with no error, as File Explorer treats it.
     pub(crate) no_disc: Option<PathBuf>,
+    /// What each optical drive holds, read when the This PC page opens (arkeplus), so its
+    /// card can say there is no disc instead of looking like a drive with no space figures.
+    pub(crate) this_pc_discs: Vec<(PathBuf, crate::shell::DiscMedia)>,
     /// Scrollbar drag state.
     pub(crate) scrollbar_drag: crate::scrollbar::ScrollbarDrag,
     /// The same for the sideways scrollbar under Details columns wider than the pane.
@@ -1650,6 +1653,7 @@ impl Explorer {
             failed: None,
             blank_disc: None,
             no_disc: None,
+            this_pc_discs: Vec::new(),
             scrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             hscrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             ring: std::rc::Rc::default(),

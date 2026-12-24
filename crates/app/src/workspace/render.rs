@@ -280,13 +280,13 @@ impl Render for Workspace {
             .when(horizontal, |d| {
                 d.children(self.pin_drop_zone(cx).map(|zone| {
                     // An opaque card under the accent wash, since it covers the panes (and keeps
-                    // the drop from reaching what is under it). The strip is under the title row
-                    // (or in it), right of the sidebar.
+                    // the drop from reaching what is under it). The strip spans the top of the
+                    // window (arkeplus), so the pinned tabs start at its left edge.
                     div()
                         .occlude()
                         .absolute()
                         .top(rows_h + theme::s_4())
-                        .left(theme::sidebar_width() + theme::s_8())
+                        .left(theme::s_8())
                         .w(theme::sidebar_full_width() - theme::s_16())
                         .rounded(theme::r_8())
                         .bg(theme::overlay())
@@ -414,21 +414,10 @@ impl Workspace {
                 },
             },
         };
-        // Tabs in the title bar: the window's title row (tabs, window buttons) is over whatever
-        // the tab shows, which then has no title row of its own (`title_bar.rs`).
-        let content = if Self::tabs_in_title(cx) {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(self.render_title_tabs(window, cx))
-                .child(div().flex().flex_1().min_h_0().child(content))
-                .into_any_element()
-        } else {
-            content
-        };
+        // Tabs in the title bar (arkeplus): the window's title row (tabs, window buttons)
+        // spans the whole window at its very top, like Clover's, and the sidebar and the
+        // content sit under it; whatever the tab shows then has no title row of its own
+        // (`title_bar.rs`). The row is drawn below, once the columns under it are built.
         // While the layout editor is open, its dock under the content, which it pushes up
         // (`edit_layout.rs`).
         let content = match self.render_layout_dock(window, cx) {
@@ -457,15 +446,26 @@ impl Workspace {
         } else {
             left.into_any_element()
         };
-        div()
+        let columns = div()
             .relative()
             .flex()
             .flex_1()
             .min_h_0()
             .child(left)
             .child(content)
-            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
-            .into_any_element()
+            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)));
+        if Self::tabs_in_title(cx) {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(self.render_title_tabs(window, cx))
+                .child(columns)
+                .into_any_element()
+        } else {
+            columns.into_any_element()
+        }
     }
 
     /// The window's status bar for screen readers (#795): the active pane's status row, as one

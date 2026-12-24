@@ -42,6 +42,9 @@ impl Workspace {
             SidebarEvent::ToggleFolder { path, favorite } => {
                 self.toggle_expand(path.clone(), *favorite, cx);
             }
+            SidebarEvent::OpenThisPc => {
+                self.open_this_pc(window, cx);
+            }
             SidebarEvent::Action(action) => {
                 self.run_sidebar_action(action.clone(), window, cx);
             }

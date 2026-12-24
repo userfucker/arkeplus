@@ -104,6 +104,7 @@ impl Sidebar {
                     .child(section_label(id, section_icon(section), title))
                     .child(
                         div()
+                            .id(gpui::ElementId::Name(format!("{id}-chev").into()))
                             .h(theme::h_row_side())
                             .ml(-theme::s_4())
                             .flex()
@@ -111,6 +112,16 @@ impl Sidebar {
                             .items_center()
                             .when(!collapsed, |d| {
                                 d.invisible().group_hover(id, gpui::Styled::visible)
+                            })
+                            // This PC's heading opens the drives page (arkeplus); its
+                            // chevron still collapses the section, as File Explorer's does.
+                            .when(section == SidebarSection::ThisPc, |d| {
+                                d.on_click(cx.listener(
+                                    move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.toggle_section(section, cx);
+                                    },
+                                ))
                             })
                             .child(glyph),
                     ),
@@ -126,7 +137,11 @@ impl Sidebar {
                 )
             })
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.toggle_section(section, cx);
+                if section == SidebarSection::ThisPc {
+                    cx.emit(SidebarEvent::OpenThisPc);
+                } else {
+                    this.toggle_section(section, cx);
+                }
             }))
             // Hide it, move it among the sections, or bring back a hidden one (#323, #387,
             // #465), as a right click elsewhere on the sidebar does.

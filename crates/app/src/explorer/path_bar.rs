@@ -1300,9 +1300,12 @@ impl Explorer {
                 .into_any_element();
         }
         // On Home (#479) the bar reads "Home": no folder, so no levels, no trailing › and no
-        // tag; the leading › still lists the drives and places to jump to.
-        let on_home = self.path_bar.on_home();
-        let (crumbs, blank) = if on_home {
+        // tag; the leading › still lists the drives and places to jump to. The This PC page
+        // (arkeplus) reads the same way, with its own name.
+        let on_home = self.path_bar.on_home() || self.on_this_pc();
+        let (crumbs, blank) = if self.on_this_pc() {
+            (vec![page_crumb(t!("sidebar.this_pc"))], path_blank_min())
+        } else if on_home {
             (vec![home_crumb()], path_blank_min())
         } else {
             self.crumb_elements(compact, window, cx)
@@ -1890,6 +1893,11 @@ fn path_tag_element(label: String, filter: bool, cx: &mut Context<Explorer>) -> 
 /// Home's one breadcrumb (#479), drawn as the current folder's is. It is no link: a click on it
 /// edits the path, as on the bar's blank end.
 fn home_crumb() -> AnyElement {
+    page_crumb(t!("home.title"))
+}
+
+/// A page's one breadcrumb (Home, This PC), drawn as the current folder's is.
+fn page_crumb(name: std::borrow::Cow<'_, str>) -> AnyElement {
     div()
         .debug_selector(|| "crumb-home".to_owned())
         .flex()
@@ -1905,7 +1913,7 @@ fn home_crumb() -> AnyElement {
                 .text_size(theme::fs_15())
                 .font_weight(theme::FW_STRONG)
                 .text_color(theme::text())
-                .child(t!("home.title").into_owned()),
+                .child(name.into_owned()),
         )
         .into_any_element()
 }

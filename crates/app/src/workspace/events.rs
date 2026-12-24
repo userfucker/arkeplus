@@ -251,6 +251,12 @@ impl Workspace {
             ExplorerEvent::RefreshPage(page) => {
                 if *page == arke_core::NavPage::RecycleBin {
                     self.recycle_reload(source, cx);
+                } else if *page == arke_core::NavPage::ThisPc {
+                    // Read the drives and what the optical ones hold again (arkeplus).
+                    self.reload_all_places(cx);
+                    source.update(cx, |e, cx| {
+                        e.open_this_pc(cx);
+                    });
                 }
             }
             ExplorerEvent::OpenHome => self.open_home(false, window, cx),

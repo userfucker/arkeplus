@@ -81,10 +81,11 @@ pub(crate) fn tabs_in_title_bar(cx: &gpui::App) -> bool {
         .is_some_and(|g| tabs_in_title_bar_of(&g.0.read(cx).settings))
 }
 
-/// [`tabs_in_title_bar`] for `settings`.
+/// [`tabs_in_title_bar`] for `settings`. Arkeplus: tabs on top always sit in the window's
+/// title row, spanning the whole window like Clover's; an older settings file that put the
+/// strip in a row of its own over the panes must not bring that back.
 pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool {
     settings.tab_layout == crate::settings::TabLayout::Horizontal
-        && settings.tab_strip_place == crate::settings::TabStripPlace::TitleBar
 }
 
 /// Where the active pane's path box was drawn last, and its pane bar. The pages with a search box

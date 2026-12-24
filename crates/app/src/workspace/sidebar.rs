@@ -822,6 +822,8 @@ pub(super) enum SidebarEvent {
     /// The folder `path` of the tree under the favorites (`favorite`) or This PC is to expand
     /// or collapse.
     ToggleFolder { path: PathBuf, favorite: bool },
+    /// The This PC heading was clicked: the drives page opens in the active tab (arkeplus).
+    OpenThisPc,
     /// One of the sidebar's actions, as a menu row would run it.
     Action(SidebarAction),
     /// A menu the sidebar built (a heading's) opens at `position`.
@@ -856,6 +858,9 @@ pub(super) fn location_name(loc: &arke_core::Location) -> String {
         }
         arke_core::Location::Page(arke_core::NavPage::RecycleBin) => {
             rust_i18n::t!("recycle.title").into_owned()
+        }
+        arke_core::Location::Page(arke_core::NavPage::ThisPc) => {
+            rust_i18n::t!("sidebar.this_pc").into_owned()
         }
     }
 }

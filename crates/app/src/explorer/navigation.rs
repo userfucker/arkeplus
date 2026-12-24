@@ -105,6 +105,9 @@ impl Explorer {
     /// `\server\share`), the name given to a mapped drive or network place, or a known folder's
     /// own name wherever it was moved to (#1820).
     pub(crate) fn folder_title(&self) -> SharedString {
+        if self.on_this_pc() {
+            return t!("sidebar.this_pc").into_owned().into();
+        }
         match self.display_path() {
             Some(p) => self
                 .place_name(p)
@@ -419,6 +422,52 @@ impl Explorer {
             kind: NavKind::New,
         });
         cx.notify();
+    }
+
+    /// Opens the This PC page (arkeplus): every drive as a card in the list, as File
+    /// Explorer shows it. A step in the history, so Back returns to the folder under it;
+    /// returns whether the history recorded the step. What the optical drives hold is read
+    /// off the UI thread, so an empty one's card can say so.
+    pub(crate) fn open_this_pc(&mut self, cx: &mut Context<Self>) -> bool {
+        let stepped = self.enter_page(arke_core::NavPage::ThisPc, false);
+        self.error = None;
+        self.failed = None;
+        self.error_action = None;
+        let shell = Arc::clone(&self.services.shell);
+        let roots: Vec<PathBuf> = self
+            .places
+            .iter()
+            .filter(|p| matches!(p.kind, crate::shell::PlaceKind::Drive { .. }))
+            .map(|p| p.path.clone())
+            .collect();
+        let (tx, rx) = flume::bounded(1);
+        spawn_thread("this-pc-discs", move || {
+            let discs = roots
+                .into_iter()
+                .map(|root| {
+                    let media = shell.disc_media(&root);
+                    (root, media)
+                })
+                .filter(|(_, media)| *media != crate::shell::DiscMedia::NotOptical)
+                .collect::<Vec<_>>();
+            let _ = tx.send(discs);
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(discs) = rx.recv_async().await {
+                let _ = this.update(cx, |this, cx| {
+                    this.this_pc_discs = discs;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+        stepped
+    }
+
+    /// The This PC page is what this pane shows (arkeplus).
+    pub(crate) fn on_this_pc(&self) -> bool {
+        self.page == Some(arke_core::NavPage::ThisPc)
     }
 
     /// Open the blank disc's drive in File Explorer, which burns through its own staging area. The

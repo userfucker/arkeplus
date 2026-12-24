@@ -3171,6 +3171,54 @@ list.no_disc_hint:
   it: Inserisci un disco e si aprirà qui.
   pl: Włóż płytę, a otworzy się tutaj.
   uk: Вставте диск, і він відкриється тут.
+list.this_pc_drives:
+  en: Devices and drives
+  zh-TW: 裝置和磁碟機
+  zh-CN: 设备和驱动器
+  de: Geräte und Laufwerke
+  es: Dispositivos y unidades
+  pt-BR: Dispositivos e unidades
+  ja: デバイスとドライブ
+  ru: "Устройства и диски"
+  fr: Périphériques et lecteurs
+  ko: 장치 및 드라이브
+  th: อุปกรณ์และไดรฟ์
+  vi: Thiết bị và ổ đĩa
+  it: Dispositivi e unità
+  pl: Urządzenia i dyski
+  uk: Пристрої та диски
+list.no_disc_short:
+  en: No disc
+  zh-TW: 沒有光碟
+  zh-CN: 无光盘
+  de: Keine Disc
+  es: Sin disco
+  pt-BR: Sem disco
+  ja: ディスクなし
+  ru: "Нет диска"
+  fr: Aucun disque
+  ko: 디스크 없음
+  th: ไม่มีแผ่น
+  vi: Không có đĩa
+  it: Nessun disco
+  pl: Brak płyty
+  uk: Немає диска
+list.blank_disc_short:
+  en: Blank disc
+  zh-TW: 空白光碟
+  zh-CN: 空白光盘
+  de: Leere Disc
+  es: Disco en blanco
+  pt-BR: Disco em branco
+  ja: 空のディスク
+  ru: "Пустой диск"
+  fr: Disque vierge
+  ko: 빈 디스크
+  th: แผ่นเปล่า
+  vi: Đĩa trắng
+  it: Disco vuoto
+  pl: Pusta płyta
+  uk: Порожній диск
 list.burn_in_explorer:
   en: Burn with File Explorer
   zh-TW: 用檔案總管燒錄

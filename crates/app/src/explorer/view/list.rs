@@ -1307,6 +1307,129 @@ impl Explorer {
         )
     }
 
+    /// The This PC page (arkeplus): every drive as a card with its usage bar and free
+    /// space, like File Explorer's. A click opens the drive; an empty optical drive says
+    /// so on its card and opens to the quiet no-disc page, never an error.
+    fn this_pc_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        let cards: Vec<AnyElement> = self
+            .places
+            .iter()
+            .filter(|p| matches!(p.kind, crate::shell::PlaceKind::Drive { .. }))
+            .enumerate()
+            .map(|(ix, place)| {
+                let (remote, space) = match place.kind {
+                    crate::shell::PlaceKind::Drive { remote, space } => (remote, space),
+                    _ => (false, None),
+                };
+                let media = self
+                    .this_pc_discs
+                    .iter()
+                    .find(|(root, _)| root == &place.path)
+                    .map(|(_, media)| *media);
+                let detail = match (space, media) {
+                    (Some((free, total)), _) => Some((
+                        t!(
+                            "home.space",
+                            free = format_size(free),
+                            total = format_size(total)
+                        )
+                        .into_owned(),
+                        (total > 0).then(|| 1. - free as f32 / total as f32),
+                    )),
+                    (None, Some(crate::shell::DiscMedia::NoDisc)) => {
+                        Some((t!("list.no_disc_short").into_owned(), None))
+                    }
+                    (None, Some(crate::shell::DiscMedia::Blank)) => {
+                        Some((t!("list.blank_disc_short").into_owned(), None))
+                    }
+                    _ => None,
+                };
+                let path = place.path.clone();
+                div()
+                    .id(("this-pc-drive", ix))
+                    .debug_selector(move || format!("this-pc-drive:{ix}"))
+                    .a11y_button(place.label.clone())
+                    .w(theme::scaled_px(260.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_12())
+                    .p(theme::s_12())
+                    .rounded(theme::r_8())
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::wash()))
+                    .child(
+                        svg()
+                            .path(if remote { Icon::NetDrive } else { Icon::Drive }.path())
+                            .size(theme::scaled_px(40.))
+                            .flex_none()
+                            .text_color(theme::text_muted()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(theme::s_4())
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(theme::fs_14())
+                                    .child(place.label.clone()),
+                            )
+                            .children(detail.map(|(text, used)| {
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(theme::s_4())
+                                    .children(used.map(|used| {
+                                        div()
+                                            .h(theme::scaled_px(6.))
+                                            .w_full()
+                                            .rounded(theme::R_FULL)
+                                            .bg(theme::wash_strong())
+                                            .child(
+                                                div()
+                                                    .h_full()
+                                                    .w(gpui::relative(used.clamp(0., 1.)))
+                                                    .rounded(theme::R_FULL)
+                                                    .bg(theme::usage_fill(used)),
+                                            )
+                                    }))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(theme::fs_12())
+                                            .text_color(theme::text_muted())
+                                            .child(text),
+                                    )
+                            })),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.navigate(path.clone(), NavKind::New, cx);
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+        div()
+            .id("this-pc-page")
+            .debug_selector(|| "this-pc-page".to_owned())
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(theme::s_16())
+            .child(
+                div()
+                    .text_size(theme::fs_15())
+                    .font_weight(theme::FW_STRONG)
+                    .mb(theme::s_12())
+                    .child(t!("list.this_pc_drives").into_owned()),
+            )
+            .child(div().flex().flex_wrap().gap(theme::s_8()).children(cards))
+            .into_any_element()
+    }
+
     /// Location that failed to open: say where and why, with retry, go up and edit path.
     fn render_failed(
         &self,
@@ -1704,6 +1827,9 @@ impl Explorer {
                 .child(text)
                 .into_any_element()
         };
+        if self.on_this_pc() && !self.search.mode {
+            return self.this_pc_page(cx);
+        }
         if self.search.global
             && let Some(placeholder) = self.computer_placeholder(cx)
         {
