@@ -1465,10 +1465,9 @@ pub(crate) use crate::platform::spawn_thread;
 pub(crate) const HISTORY_MENU_MAX: usize = 15;
 
 /// Whether "Open in new tab" in a menu (the file list's, the sidebar's, Home's) brings the new
-/// tab to the front: no, it opens behind the one in front, as File Explorer's does from its file
-/// list and its navigation pane, and as Ctrl+click and middle click do here (#2092). Ctrl+middle
-/// click is the way to open one in front.
-pub(crate) const MENU_NEW_TAB_IN_FRONT: bool = false;
+/// tab to the front: yes (arkeplus, as Clover does). Ctrl+click and middle click still open
+/// behind, as File Explorer's do.
+pub(crate) const MENU_NEW_TAB_IN_FRONT: bool = true;
 
 impl Explorer {
     #[expect(

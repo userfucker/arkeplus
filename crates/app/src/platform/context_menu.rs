@@ -5,7 +5,7 @@
 
 #[cfg(windows)]
 pub(crate) use super::windows::menu::{
-    OpenContext, ReadTiming, fill_submenu, flush_clipboard, invoke, open_context, query,
+    OpenContext, ReadTiming, fill_submenu, flush_clipboard, invoke, open_context, popup, query,
     query_drop_handler, query_handler, query_timed, release, set_open_context, warm_send_to,
     whole_read_stuck,
 };

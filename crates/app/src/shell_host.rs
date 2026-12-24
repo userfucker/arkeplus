@@ -70,6 +70,7 @@ use serde::{Deserialize, Serialize};
 use crate::host_pipe::{self, Out, start_writer, wait_written};
 use crate::platform::context_menu::ReadTiming;
 use crate::shell::MenuHandler;
+use crate::shell::NativeMenuOutcome;
 use crate::shell::WindowRef;
 use crate::shell::{AssocApp, ShellError, ShellMenu, ShellMenuEntry};
 
@@ -149,6 +150,21 @@ enum HostRequest {
     },
     Release {
         session: u64,
+    },
+    /// Show the Windows menu itself as a native popup and run the chosen command
+    /// (arkeplus). The host retires after it, as after a command.
+    Popup {
+        id: u64,
+        paths: Vec<PathBuf>,
+        #[serde(default)]
+        background: bool,
+        #[serde(default)]
+        extended: bool,
+        screen_point: (i32, i32),
+        client_point: (i32, i32),
+        /// Arke's own item at the top, by label.
+        extra: Option<String>,
+        owner: Option<WindowRef>,
     },
     /// The extensions that apply (answered at once, beside a whole menu being read).
     Handlers {
@@ -237,6 +253,8 @@ enum Reply {
         timing: ReadTiming,
     },
     Invoked,
+    /// How a native popup ended ([`HostRequest::Popup`]).
+    Popup(NativeMenuOutcome),
     Handlers(Vec<MenuHandler>),
     /// One extension's menu, and how long it took to load and read.
     Part {
@@ -376,6 +394,37 @@ where
                             owner,
                         )
                         .map(|()| Reply::Invoked)
+                        .map_err(|e| e.to_string()),
+                    }
+                }
+                HostRequest::Popup {
+                    id,
+                    paths,
+                    background,
+                    extended,
+                    screen_point,
+                    client_point,
+                    extra,
+                    owner,
+                } => {
+                    invoked = true;
+                    send_reply(&HostReply {
+                        id: BEGUN_REPLY,
+                        result: Ok(Reply::Begun),
+                    });
+                    wait_written(&out_tx);
+                    HostReply {
+                        id,
+                        result: crate::platform::context_menu::popup(
+                            &paths,
+                            background,
+                            extended,
+                            screen_point,
+                            client_point,
+                            extra,
+                            owner,
+                        )
+                        .map(Reply::Popup)
                         .map_err(|e| e.to_string()),
                     }
                 }
@@ -2290,6 +2339,76 @@ fn invoke_once(
     };
     // Closing stdin retires the host; it exits once its windows are gone.
     drop(host);
+    result
+}
+
+/// Shows the Windows menu for `paths` as a native popup in the host and runs the chosen
+/// command there (arkeplus). That host then retires and the spare takes its place, as after
+/// a command. Blocks while the menu is open: call from a background thread. An `Err` means
+/// no menu was shown (the host was gone or the menu couldn't be built).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one popup: what it is for, where, and Arke's extra item"
+)]
+pub(crate) fn popup(
+    paths: &[PathBuf],
+    background: bool,
+    extended: bool,
+    screen_point: (i32, i32),
+    client_point: (i32, i32),
+    extra: Option<String>,
+    owner: Option<WindowRef>,
+) -> Result<NativeMenuOutcome, ShellError> {
+    if !isolated() {
+        return crate::platform::context_menu::popup(
+            paths,
+            background,
+            extended,
+            screen_point,
+            client_point,
+            extra,
+            owner,
+        )
+        .map_err(ShellError::from);
+    }
+    away::asked();
+    recycle_if_due();
+    hand_over_if_busy();
+    let host = with_host(|h| {
+        // The popup's owner window must take the foreground for the menu to dismiss like
+        // File Explorer's; Arke owns it now, so hand it over.
+        crate::platform::sys::allow_foreground();
+        let wait = submit(h, |id| HostRequest::Popup {
+            id,
+            paths: paths.to_vec(),
+            background,
+            extended,
+            screen_point,
+            client_point,
+            extra,
+            owner,
+        })?;
+        Ok((h.generation, wait))
+    })
+    .and_then(|(generation, wait)| {
+        HOST.lock()
+            .take_if(|h| h.generation == generation)
+            .map(|host| (host, wait))
+            .ok_or(ShellError::HostGone)
+    })
+    .map(|(host, wait)| (host, wait))?;
+    if let Err(e) = with_host_or_start(true, |_| Ok(())) {
+        log::warn!("menu host did not start: {e}");
+    }
+    ensure_spare();
+    let result = match host.1.recv() {
+        Ok(Ok(Reply::Popup(outcome))) => Ok(outcome),
+        Ok(Ok(_)) => Err(ShellError::HostGone),
+        Ok(Err(e)) => Err(e),
+        Err(_) => Err(ShellError::HostGone),
+    };
+    // Closing stdin retires the host; it exits once its windows are gone.
+    drop(host.0);
     result
 }
 

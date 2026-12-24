@@ -48,6 +48,7 @@ pub(crate) struct SideMenu {
 }
 
 /// A row that the window runs.
+#[derive(Clone)]
 pub(crate) struct SideRow {
     pub(crate) label: SharedString,
     /// The command of the file list's menus that does the same: the row's icon, its switch in
@@ -67,6 +68,7 @@ pub(crate) struct SideRow {
 }
 
 /// The menu of a folder, a drive or a file outside the file list.
+#[derive(Clone)]
 pub(crate) struct PlaceMenu {
     pub(crate) path: PathBuf,
     pub(crate) folder: bool,
@@ -175,6 +177,32 @@ impl Explorer {
 
     /// Opens the menu of a place, as the file list opens its own (`make_context_menu`).
     pub(crate) fn open_place_menu(
+        &mut self,
+        place: PlaceMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // arkeplus: the Windows menu itself, as a native popup, where it can stand for
+        // this place (a sidebar row, a drive card, a path-bar folder); Arke's menu below
+        // is the fallback.
+        let targets = vec![(place.path.clone(), place.folder)];
+        let fallback = place.clone();
+        if self.native_menu(
+            &targets,
+            false,
+            place.extended,
+            place.position,
+            window,
+            cx,
+            move |this, window, cx| this.open_arke_place_menu(fallback, window, cx),
+        ) {
+            return;
+        }
+        self.open_arke_place_menu(place, window, cx);
+    }
+
+    /// Arke's own menu of a place (the native popup's fallback).
+    fn open_arke_place_menu(
         &mut self,
         place: PlaceMenu,
         window: &mut Window,

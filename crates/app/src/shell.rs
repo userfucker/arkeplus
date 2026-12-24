@@ -33,9 +33,9 @@ pub(crate) use crate::platform::types::Holder;
 pub(crate) use crate::platform::types::{
     Access, BinAnswer, BinQuestion, ClipboardData, ClipboardFiles, CloudScan, CloudThumb,
     DragImage, DragImageRequest, DragOffers, FileDetails, FileOp, FolderVisit, Found, ItemFailure,
-    Landing, NetConnect, OpOutcome, OpProgress, OsError, PdfRender, PickRequest, Placed, PutBack,
-    RecycleIds, RecycledItem, Seen, SettledOp, ShellMenu, ShellMenuEntry, TypeApp, Undo,
-    VolumeInfo, WindowRef, tidy_separators,
+    Landing, NativeMenuOutcome, NetConnect, OpOutcome, OpProgress, OsError, PdfRender, PickRequest,
+    Placed, PutBack, RecycleIds, RecycledItem, Seen, SettledOp, ShellMenu, ShellMenuEntry, TypeApp,
+    Undo, VolumeInfo, WindowRef, tidy_separators,
 };
 
 /// The system window GPUI draws `window` in, where the platform has one.
@@ -1675,6 +1675,24 @@ pub(crate) trait Shell: Send + Sync + 'static {
         client_point: (i32, i32),
         owner: Option<WindowRef>,
     ) -> Result<(), ShellError>;
+    /// Shows the Windows context menu itself as a native popup at `screen_point` (physical
+    /// screen pixels), instead of Arke drawing it (arkeplus). `extra` is Arke's own item put
+    /// at the top (its label); choosing it answers [`NativeMenuOutcome::Extra`] and Arke runs
+    /// it. A chosen Windows command is run before answering. `client_point` and `owner` are
+    /// as for [`Shell::invoke_shell_menu`]. Blocks while the menu is open: background thread.
+    /// `Err` (including unsupported) means no menu was shown and Arke may draw its own.
+    fn native_menu_popup(
+        &self,
+        _paths: &[PathBuf],
+        _background: bool,
+        _extended: bool,
+        _screen_point: (i32, i32),
+        _client_point: (i32, i32),
+        _extra: Option<String>,
+        _owner: Option<WindowRef>,
+    ) -> Result<NativeMenuOutcome, ShellError> {
+        Err(ShellError::Unsupported)
+    }
     /// Opens the system's share panel over `owner` for `files`, called `title` there, as
     /// [`SHARE_VERB`] in the Windows menu does for a window of File Explorer's. Returns at once.
     /// UI thread.

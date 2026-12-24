@@ -251,17 +251,13 @@ impl Sidebar {
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
-        let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
-        let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
-        // Whether the favorites draw a list of folder rows (not just tiles, or a heading folded).
-        let favorites_listed = !favorites_hidden
-            && !settings.is_collapsed(SidebarSection::Favorites)
-            && !settings.pinned.is_empty();
+        // arkeplus: no favorites list; the known folders stand in its place as plain rows.
+        let favorites_listed = false;
         // While the layout editor is open, a hidden section keeps its place, faded.
         let editing = crate::layout::marks::on();
         let mut items: Vec<AnyElement> = Vec::new();
-        let mut pins_end = None;
+        let pins_end: Option<usize> = None;
         // Where each section's rows start, for the layout editor's slides.
         let mut starts: Vec<(Item, usize)> = Vec::new();
         // The section drawn last: the Recycle Bin and the Shelf right under the favorites read as
@@ -293,16 +289,12 @@ impl Sidebar {
                     }
                 }
                 Item::Favorites => {
-                    if favorites_hidden && editing {
-                        items.push(hidden_section_row(Item::Favorites));
+                    // arkeplus: the Windows known folders (Desktop, Downloads, Documents,
+                    // Pictures, Music, Videos) as plain rows where Favorites was.
+                    if rule || home_above {
+                        items.push(section_rule("known-folders"));
                     }
-                    let offset = items.len();
-                    let (pins, start) = self.render_pins(current, rule || home_above, offset, cx);
-                    items.extend(pins);
-                    if let Some(start) = start {
-                        self.drop_in(SidebarSection::Favorites, &mut items, offset + start);
-                    }
-                    pins_end = Some(items.len());
+                    self.render_known_folders(places, current, &mut items, cx);
                 }
                 Item::RecycleBin => {
                     if recycle_hidden {
@@ -316,19 +308,9 @@ impl Sidebar {
                         items.push(self.render_recycle_section(indented, cx));
                     }
                 }
-                // The Shelf's rows (#323, #1028).
-                Item::Shelf => {
-                    if shelf_hidden {
-                        if editing {
-                            items.push(hidden_section_row(Item::Shelf));
-                        }
-                    } else {
-                        if rule && !under_favorites {
-                            items.push(section_rule("shelf-row"));
-                        }
-                        items.extend(self.render_shelf(indented, cx));
-                    }
-                }
+                // arkeplus: no Shelf in the sidebar, not even as a faded place while the
+                // layout editor is open.
+                Item::Shelf => {}
                 Item::ThisPc => {
                     // Hidden (#323): no row of the current folder to scroll to.
                     if this_pc_hidden {

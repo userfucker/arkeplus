@@ -2009,6 +2009,28 @@ impl Shell for WinShell {
         crate::shell_host::invoke(session, id, client_point, owner)
     }
 
+    fn native_menu_popup(
+        &self,
+        paths: &[PathBuf],
+        background: bool,
+        extended: bool,
+        screen_point: (i32, i32),
+        client_point: (i32, i32),
+        extra: Option<String>,
+        owner: Option<WindowRef>,
+    ) -> Result<crate::shell::NativeMenuOutcome, ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::shell_host::popup(
+            paths,
+            background,
+            extended,
+            screen_point,
+            client_point,
+            extra,
+            owner,
+        )
+    }
+
     fn share(
         &self,
         files: Vec<PathBuf>,

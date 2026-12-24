@@ -815,17 +815,12 @@ impl Sidebar {
                     places.push(self.rail_home(home_open));
                 }
                 Item::Favorites => {
+                    // arkeplus: the known folders' buttons only; no pinned favorites.
                     let tiles = self.rail_tiles(cx);
-                    let pins = self.rail_pins(cx);
-                    if !places.is_empty() && (!tiles.is_empty() || !pins.is_empty()) {
+                    if !places.is_empty() && !tiles.is_empty() {
                         places.push(divider());
                     }
-                    let had_tiles = !tiles.is_empty();
                     places.extend(tiles);
-                    if had_tiles {
-                        places.push(divider());
-                    }
-                    places.extend(pins);
                 }
                 // Sections of their own since 0.13 (#1026, #1028), each where it was put.
                 Item::RecycleBin

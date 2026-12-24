@@ -1648,15 +1648,13 @@ impl Settings {
     /// Folders on the tiles: the custom list, or the known folders (excluding the profile folder itself).
     pub(crate) fn tiles(&self, places: &[crate::shell::Place]) -> Vec<PathBuf> {
         use crate::shell::{KnownFolder, PlaceKind};
-        match &self.favorites {
-            Some(list) => list.clone(),
-            None => places
-                .iter()
-                .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
-                .map(|p| p.path.clone())
-                .take(FAVORITES_MAX)
-                .collect(),
-        }
+        // arkeplus: always the Windows known folders, never a saved favorites list.
+        places
+            .iter()
+            .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
+            .map(|p| p.path.clone())
+            .take(FAVORITES_MAX)
+            .collect()
     }
 
     /// The favorites Home shows as cards: the tiles. With every favorite shown as a list
@@ -2627,6 +2625,15 @@ impl Settings {
     /// Whether a sidebar section is hidden (#323). The Recycle Bin is shown while it is pinned
     /// (`recycle_pinned`, which Settings and its page's pin button set too).
     pub(crate) fn is_hidden(&self, section: SidebarSection) -> bool {
+        // arkeplus: no Favorites or Shelf in the sidebar. The Favorites section's place
+        // holds the Windows known folders (Desktop, Downloads, ...) as plain rows, always
+        // shown; the Shelf never shows. An old settings file can't bring either back.
+        if section == SidebarSection::Favorites {
+            return false;
+        }
+        if section == SidebarSection::Shelf {
+            return true;
+        }
         if section == SidebarSection::RecycleBin {
             return !self.recycle_pinned;
         }
@@ -3319,7 +3326,9 @@ mod tests {
         s.set_hidden(SidebarSection::Favorites, true);
         s.set_hidden(SidebarSection::Favorites, true);
         assert_eq!(s.hidden_sections, vec![SidebarSection::Favorites]);
-        assert!(s.is_hidden(SidebarSection::Favorites));
+        // arkeplus: the Favorites section (the known folders' rows) is always shown.
+        assert!(!s.is_hidden(SidebarSection::Favorites));
+        assert!(s.is_hidden(SidebarSection::Shelf));
         assert!(
             !s.is_collapsed(SidebarSection::Favorites),
             "hidden isn't collapsed"

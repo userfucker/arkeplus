@@ -188,6 +188,17 @@ impl ItemFailure {
     }
 }
 
+/// How a native Windows context menu shown as a real popup ended (arkeplus).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum NativeMenuOutcome {
+    /// Closed without a choice.
+    Dismissed,
+    /// A Windows command was chosen and run.
+    Invoked,
+    /// The extra item Arke put at the top (e.g. "Open in new tab") was chosen; Arke runs it.
+    Extra,
+}
+
 /// The "More options" menu read from the Windows context menu. Read in a separate process and sent back serialized.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct ShellMenu {

@@ -863,6 +863,34 @@ impl Sidebar {
             })
     }
 
+    /// The Windows known folders as plain rows, in File Explorer's order (arkeplus: these
+    /// stand where the Favorites section was; no heading, no tiles). Each is an expandable
+    /// tree row like a place under This PC, so a click opens it and the chevron lists its
+    /// subfolders.
+    pub(super) fn render_known_folders(
+        &self,
+        places: &[Place],
+        current: Option<&Path>,
+        items: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        const ORDER: [KnownFolder; 6] = [
+            KnownFolder::Desktop,
+            KnownFolder::Downloads,
+            KnownFolder::Documents,
+            KnownFolder::Pictures,
+            KnownFolder::Music,
+            KnownFolder::Videos,
+        ];
+        let marked = current.map(marked_in_tree);
+        let current = marked.as_deref();
+        for kf in ORDER {
+            if let Some(place) = places.iter().find(|p| p.kind == PlaceKind::Folder(kf)) {
+                self.render_device(place, current, items, cx);
+            }
+        }
+    }
+
     /// This PC: user folders and all drives, all expandable (network drives go under Network).
     /// Drawn straight into the places, so the current folder's row knows its index there.
     pub(super) fn render_this_pc(

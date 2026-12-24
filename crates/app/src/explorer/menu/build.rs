@@ -171,6 +171,33 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // arkeplus: the Windows menu itself, as a native popup, where it can stand for
+        // these items; Arke's menu is the fallback.
+        let targets = self.menu_targets();
+        let background = targets.is_empty();
+        if self.native_menu(
+            &targets,
+            background,
+            extended,
+            position,
+            window,
+            cx,
+            move |this, window, cx| this.open_arke_menu(position, extended, window, cx),
+        ) {
+            return;
+        }
+        self.open_arke_menu(position, extended, window, cx);
+    }
+
+    /// Arke's own context menu at `position` (the native popup's fallback, and the menu
+    /// where a native one can't stand for the items).
+    fn open_arke_menu(
+        &mut self,
+        position: Point<Pixels>,
+        extended: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let targets = self.menu_targets();
         let (mut menu, early_events) = match self.context_menu.early.take() {
             Some(early)

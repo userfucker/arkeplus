@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use gpui::{AnyWindowHandle, Context, Pixels, Point, Window};
+use gpui::{AnyWindowHandle, AppContext as _, Context, Pixels, Point, Window};
 use rust_i18n::t;
 
 use super::parts::sync_pins;
@@ -15,9 +15,10 @@ use super::{
     ContextMenu, MenuCommand, MenuEntry, MenuItem, ShellMenuEvent, error_line, item, next_request,
     placeholder,
 };
-use crate::explorer::{AppEvent, Explorer, spawn_thread};
+use crate::explorer::{AppEvent, Explorer, ExplorerEvent, spawn_thread};
 use crate::media::MenuIcon;
 use crate::settings::SettingsStore;
+use crate::shell::NativeMenuOutcome;
 use crate::shell::{MenuHandler, ShellMenu, ShellMenuEntry};
 
 /// Windows Terminal's "Open in Terminal" (its packaged command's class id): the same as Arke's
@@ -810,6 +811,101 @@ impl Explorer {
             let _ = self.events_tx.send(AppEvent::Notice(Err(text)));
         }
         cx.notify();
+    }
+
+    /// Shows the Windows context menu itself as a native popup (arkeplus) for `targets`
+    /// (empty: the folder background), with Arke's "Open in new tab" at its top when a
+    /// folder is among them. Answers whether it took the menu: `false` where a native menu
+    /// can't stand for these items (not Windows, in an archive, on a remote or a phone),
+    /// and the caller draws Arke's menu at once. If the popup can't be shown after all,
+    /// `fallback` draws Arke's menu instead.
+    pub(super) fn native_menu(
+        &mut self,
+        targets: &[(PathBuf, bool)],
+        background: bool,
+        extended: bool,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        fallback: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
+        if !cfg!(windows) {
+            return false;
+        }
+        let paths: Vec<PathBuf> = if background {
+            match self.current_path() {
+                Some(path) => vec![path.to_path_buf()],
+                None => return false,
+            }
+        } else {
+            targets.iter().map(|(path, _)| path.clone()).collect()
+        };
+        if paths.is_empty()
+            || paths.iter().any(|path| {
+                arke_core::site::off_disk(path) || arke_core::archive_path::in_archive(path)
+            })
+        {
+            return false;
+        }
+        self.cancel_early_menu();
+        self.release_shell_menu();
+        let extra = (!background && targets.iter().any(|(_, is_dir)| *is_dir))
+            .then(|| t!("menu.open_in_new_tab").into_owned());
+        let screen = crate::popup::to_screen(window, position);
+        let scale = window.scale_factor();
+        let client = (
+            (f32::from(position.x) * scale).round() as i32,
+            (f32::from(position.y) * scale).round() as i32,
+        );
+        let handle = window.window_handle();
+        let owner = self.owner;
+        let shell = Arc::clone(&self.services.shell);
+        let events = self.events_tx.clone();
+        let items = paths.clone();
+        let (tx, rx) = flume::bounded(1);
+        spawn_thread("native-menu", move || {
+            let shown =
+                shell.native_menu_popup(&paths, background, extended, screen, client, extra, owner);
+            if matches!(shown, Ok(NativeMenuOutcome::Invoked)) {
+                // As after a Windows command from Arke's menu: pins and cloud marks are
+                // read again, now and once more a moment later.
+                let _ = events.send(AppEvent::ShellCommandDone);
+                let _ = events.send(AppEvent::CloudPinned(items.clone()));
+                std::thread::sleep(crate::quick_access::AFTER_COMMAND_AGAIN);
+                let _ = events.send(AppEvent::ShellCommandDone);
+                let _ = events.send(AppEvent::CloudPinned(items));
+            }
+            let _ = tx.send(shown);
+        });
+        let targets = targets.to_vec();
+        cx.spawn(async move |this, cx| {
+            let shown = rx.recv_async().await;
+            let _ = cx.update_window(handle, |_, window, cx| {
+                let _ = this.update(cx, |this, cx| match shown {
+                    Ok(Ok(NativeMenuOutcome::Extra)) => {
+                        // Arke's item at the top: the folders in new tabs, the first in
+                        // front (arkeplus).
+                        if !Self::open_folders_in_tabs(&targets, cx)
+                            && let Some((path, _)) =
+                                targets.iter().find(|(_, is_dir)| *is_dir).cloned()
+                        {
+                            cx.emit(ExplorerEvent::OpenInNewTab {
+                                path,
+                                activate: true,
+                            });
+                        }
+                    }
+                    Ok(Ok(_)) => {}
+                    Ok(Err(e)) => {
+                        log::warn!("native menu not shown, Arke's menu instead: {e}");
+                        fallback(this, window, cx);
+                    }
+                    Err(_) => fallback(this, window, cx),
+                });
+            });
+        })
+        .detach();
+        true
     }
 
     /// Runs a Windows menu item on a background STA thread; some commands open windows. Then

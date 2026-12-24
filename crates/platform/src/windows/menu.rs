@@ -46,13 +46,15 @@ use windows::Win32::UI::Shell::{
     ILFree, IShellExtInit, IShellFolder, SHBindToParent, SHGetDesktopFolder, SHParseDisplayName,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
-    GetMenuItemCount, GetMenuItemInfoW, HMENU, IsMenu, MENUITEMINFOW, MFS_CHECKED, MFS_DEFAULT,
-    MFS_DISABLED, MFT_BITMAP, MFT_OWNERDRAW, MFT_SEPARATOR, MIIM_BITMAP, MIIM_CHECKMARKS,
-    MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU, MSG, MWMO_INPUTAVAILABLE,
-    MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW,
-    SW_SHOWNORMAL, TranslateMessage, WINDOW_EX_STYLE, WM_DRAWITEM, WM_INITMENUPOPUP,
-    WM_MEASUREITEM, WM_MENUCHAR, WNDCLASSW, WS_POPUP,
+    CreatePopupMenu, CreateWindowExW, DefWindowProcW, DeleteMenu, DestroyMenu, DispatchMessageW,
+    GetMenuItemCount, GetMenuItemInfoW, GetMenuStringW, HMENU, InsertMenuW, IsMenu, MENUITEMINFOW,
+    MF_BYPOSITION, MF_SEPARATOR, MF_STRING, MFS_CHECKED, MFS_DEFAULT, MFS_DISABLED, MFT_BITMAP,
+    MFT_OWNERDRAW, MFT_SEPARATOR, MIIM_BITMAP, MIIM_CHECKMARKS, MIIM_FTYPE, MIIM_ID, MIIM_STATE,
+    MIIM_STRING, MIIM_SUBMENU, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
+    PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW, SW_SHOWNORMAL, SetForegroundWindow,
+    TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, TrackPopupMenuEx,
+    TranslateMessage, WINDOW_EX_STYLE, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR,
+    WM_NULL, WNDCLASSW, WS_POPUP,
 };
 use windows::core::{Interface, Owned, PCSTR, PCWSTR, PSTR, PWSTR, w};
 
@@ -131,6 +133,19 @@ enum Request {
         client_point: (i32, i32),
         owner: Option<WindowRef>,
         done: flume::Sender<Result<(), PlatformError>>,
+    },
+    /// Show the menu itself as a native popup (arkeplus) and run the chosen command.
+    Popup {
+        paths: Vec<PathBuf>,
+        background: bool,
+        extended: bool,
+        /// Physical screen pixels, where the popup opens.
+        screen_point: (i32, i32),
+        client_point: (i32, i32),
+        /// Arke's own item at the top, by label; choosing it answers `Extra`.
+        extra: Option<String>,
+        owner: Option<WindowRef>,
+        done: flume::Sender<Result<crate::types::NativeMenuOutcome, PlatformError>>,
     },
     Release(u64),
     /// A submenu that was empty when the menu was read ([`Lazy`]): fill it now and read it.
@@ -512,6 +527,39 @@ pub fn invoke(
     ran
 }
 
+/// Shows the Windows context menu for `paths` as a native popup at `screen_point` and runs
+/// the chosen command (arkeplus). `extra` is Arke's own item at the top. Blocks on the STA
+/// thread while the menu is open, so call from a background thread.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one popup: what it is for, where, and Arke's extra item"
+)]
+pub fn popup(
+    paths: &[PathBuf],
+    background: bool,
+    extended: bool,
+    screen_point: (i32, i32),
+    client_point: (i32, i32),
+    extra: Option<String>,
+    owner: Option<WindowRef>,
+) -> Result<crate::types::NativeMenuOutcome, PlatformError> {
+    let thread = menu_thread().ok_or(PlatformError::MenuThreadStart)?;
+    let (done, result) = flume::bounded(1);
+    thread.send(Request::Popup {
+        paths: paths.to_vec(),
+        background,
+        extended,
+        screen_point,
+        client_point,
+        extra,
+        owner,
+        done,
+    })?;
+    result
+        .recv()
+        .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
+}
+
 /// Fills and reads submenu `index` of menu `session`, one that was empty when the menu was read
 /// (`ShellMenuEntry::Submenu::lazy`). Its items run like the rest of the menu's. Blocks on the
 /// thread holding the menu, so call from a background thread.
@@ -637,7 +685,7 @@ struct Lifetime {
 impl Lifetime {
     /// Notes `request`, about to be handled: whether the thread ends once it has been.
     const fn ends_after(&mut self, request: &Request) -> bool {
-        if matches!(request, Request::Invoke { .. }) {
+        if matches!(request, Request::Invoke { .. } | Request::Popup { .. }) {
             self.ran = true;
         }
         self.part && !self.ran && matches!(request, Request::Release(_))
@@ -704,6 +752,29 @@ fn handle(request: Request, window: HWND) {
             done,
         } => {
             let _ = done.send(fill_lazy(session, index));
+        }
+        Request::Popup {
+            paths,
+            background,
+            extended,
+            screen_point,
+            client_point,
+            extra,
+            owner,
+            done,
+        } => {
+            CURRENT.with(|c| c.borrow_mut().take());
+            let shown = show_popup(
+                &paths,
+                background,
+                extended,
+                screen_point,
+                client_point,
+                extra.as_deref(),
+                owner,
+                window,
+            );
+            let _ = done.send(shown);
         }
         Request::FlushClipboard(done) => {
             // Ignored: it fails when this thread set no clipboard data, which leaves nothing to
@@ -899,6 +970,152 @@ fn build(
     )?;
     timing.read_ms = millis(started.elapsed());
     Ok((menu, timing))
+}
+
+/// The command ID of Arke's extra item in a native popup: past the 1..=0x7FFF range
+/// `QueryContextMenu` is given, so it can't collide with a Windows command.
+const EXTRA_ID: usize = 0x8001;
+
+/// Shows the Windows context menu for `paths` as a real popup (arkeplus): the same menu
+/// [`build`] reads, but handed to `TrackPopupMenuEx` on this thread's owner window, whose
+/// wndproc forwards menu messages to the extensions. `extra` is Arke's own item at the top;
+/// a Windows item with the same label is taken out so it isn't there twice. The chosen
+/// Windows command runs here, as [`invoke_in`] runs it.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one popup: what it is for, where, and Arke's extra item"
+)]
+fn show_popup(
+    paths: &[PathBuf],
+    background: bool,
+    extended: bool,
+    screen_point: (i32, i32),
+    client_point: (i32, i32),
+    extra: Option<&str>,
+    owner: Option<WindowRef>,
+    window: HWND,
+) -> Result<crate::types::NativeMenuOutcome, PlatformError> {
+    use crate::types::NativeMenuOutcome;
+    if paths.is_empty() {
+        return Ok(NativeMenuOutcome::Dismissed);
+    }
+    let pidls = parse_pidls(paths)?;
+    let menu: IContextMenu = if background {
+        // SAFETY: plain COM calls on this STA thread; pidls.0[0] is a valid absolute PIDL.
+        let desktop: IShellFolder = unsafe { SHGetDesktopFolder() }?;
+        // SAFETY: binds from the desktop down to the folder.
+        let folder: IShellFolder = unsafe { desktop.BindToObject(pidls.0[0], None) }?;
+        // SAFETY: window is this thread's owner window.
+        let menu: IContextMenu = unsafe { folder.CreateViewObject(window) }?;
+        set_background_site(&menu, &paths[0]);
+        menu
+    } else {
+        items_object(paths, &pidls.0, window)?
+    };
+    // SAFETY: creates an empty popup menu; Session calls DestroyMenu.
+    let hmenu = unsafe { CreatePopupMenu() }?;
+    let session = Session {
+        id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
+        menu,
+        hmenu,
+        owner: window,
+        _pidls: pidls,
+        directory: menu_directory(paths, background),
+        lazy: Vec::new(),
+    };
+    // SAFETY: hmenu is valid; command IDs range over 1..=0x7FFF.
+    let hr = unsafe {
+        session
+            .menu
+            .QueryContextMenu(hmenu, 0, 1, 0x7FFF, query_flags(extended))
+    };
+    if hr.is_err() {
+        return Err(windows::core::Error::from(hr).into());
+    }
+    if let Some(label) = extra {
+        insert_extra(hmenu, label);
+    }
+    // The menu messages go to the owner window, which forwards them (see `wndproc`), so the
+    // session is current while the popup is up. It is taken back out before invoking, which
+    // needs it by reference.
+    let id = session.id;
+    CURRENT.with(|c| *c.borrow_mut() = Some(session));
+    // A popup menu dismisses on a click elsewhere only while its owner is the foreground
+    // window. Arke allowed this process to take the foreground before asking.
+    // SAFETY: window is this thread's owner window.
+    let _ = unsafe { SetForegroundWindow(window) };
+    // SAFETY: hmenu is the filled popup; window belongs to this thread, which pumps the
+    // menu's modal loop inside the call.
+    let chosen = unsafe {
+        TrackPopupMenuEx(
+            hmenu,
+            (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN).0,
+            screen_point.0,
+            screen_point.1,
+            window,
+            None,
+        )
+    };
+    // The documented companion to TrackPopupMenu: a posted WM_NULL makes the menu's
+    // dismissal settle before the owner is used again.
+    // SAFETY: window is this thread's owner window.
+    let _ = unsafe { PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0)) };
+    let session = CURRENT.with(|c| c.borrow_mut().take());
+    let Some(session) = session.filter(|s| s.id == id) else {
+        return Ok(NativeMenuOutcome::Dismissed);
+    };
+    match usize::try_from(chosen.0).unwrap_or(0) {
+        0 => Ok(NativeMenuOutcome::Dismissed),
+        EXTRA_ID => Ok(NativeMenuOutcome::Extra),
+        chosen => {
+            let chosen = u32::try_from(chosen).unwrap_or(0);
+            invoke_in(&session, chosen, client_point, owner)?;
+            Ok(NativeMenuOutcome::Invoked)
+        }
+    }
+}
+
+/// Puts Arke's `label` at the top of `hmenu`, over a separator, taking out a Windows item
+/// with the same label first so it isn't offered twice (File Explorer's own "Open in new
+/// tab" would open Explorer's tab, not Arke's).
+fn insert_extra(hmenu: HMENU, label: &str) {
+    let plain = |text: &str| text.replace('&', "").trim().to_lowercase();
+    let want = plain(label);
+    // SAFETY: hmenu is the filled popup.
+    let count = unsafe { GetMenuItemCount(Some(hmenu)) };
+    for pos in (0..count).rev() {
+        let mut buf = [0u16; 256];
+        // SAFETY: buf is a valid out buffer of the given length.
+        let len = unsafe {
+            GetMenuStringW(
+                hmenu,
+                u32::try_from(pos).unwrap_or(0),
+                Some(&mut buf),
+                MF_BYPOSITION,
+            )
+        };
+        if len > 0 {
+            let text = String::from_utf16_lossy(&buf[..usize::try_from(len).unwrap_or(0)]);
+            if plain(&text) == want {
+                // SAFETY: pos is a position in hmenu.
+                let _ =
+                    unsafe { DeleteMenu(hmenu, u32::try_from(pos).unwrap_or(0), MF_BYPOSITION) };
+            }
+        }
+    }
+    let wide_label = wide(std::ffi::OsStr::new(label));
+    // SAFETY: hmenu is valid; wide_label is NUL-terminated and outlives the call.
+    let _ = unsafe {
+        InsertMenuW(
+            hmenu,
+            0,
+            MF_BYPOSITION | MF_STRING,
+            EXTRA_ID,
+            PCWSTR(wide_label.as_ptr()),
+        )
+    };
+    // SAFETY: hmenu is valid; a separator takes no text.
+    let _ = unsafe { InsertMenuW(hmenu, 1, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null()) };
 }
 
 /// The items' own UI object (their `IContextMenu` or `IDataObject`). Items of one folder are
